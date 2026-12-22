@@ -2,9 +2,10 @@ package com.protonholograms.display
 
 import io.fairyproject.bukkit.listener.RegisterAsListener
 import io.fairyproject.container.InjectableComponent
+import io.fairyproject.container.PostInitialize
 import io.fairyproject.container.PreDestroy
+import io.fairyproject.log.Log
 import io.fairyproject.mc.scheduler.MCSchedulers
-import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Player
@@ -13,22 +14,41 @@ import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerRespawnEvent
-import java.util.concurrent.CopyOnWriteArrayList
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 @InjectableComponent
 @RegisterAsListener
 class Holograms : Listener {
 
-    private val lines = CopyOnWriteArrayList<TextLine>()
+    enum class Created { PLACED, NAME_TAKEN, BAD_NAME }
+
+    private val holograms = ConcurrentHashMap<String, Hologram>()
+    private val files by lazy {
+        HologramFiles(File(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!.dataFolder, "holograms"))
+    }
+
+    @PostInitialize
+    fun load() {
+        files.loadAll().forEach { holograms[it.name.lowercase()] = it }
+        Bukkit.getOnlinePlayers().forEach(::showLater)
+    }
 
     fun supported(): Boolean = DisplayData.indices != null
 
-    fun create(location: Location, text: Component): TextLine {
-        val world = location.world!!.name
-        val line = TextLine(world, location.x, location.y + HEIGHT, location.z, text)
-        lines.add(line)
-        Bukkit.getOnlinePlayers().filter { it.world.name == world }.forEach(line::show)
-        return line
+    fun create(name: String, location: Location, text: String): Created {
+        if (!NAME.matches(name)) return Created.BAD_NAME
+        val hologram = Hologram(name, location.world!!.name, location.x, location.y + HEIGHT, location.z, text)
+        if (holograms.putIfAbsent(name.lowercase(), hologram) != null) return Created.NAME_TAKEN
+        Bukkit.getOnlinePlayers().filter { it.world.name == hologram.world }.forEach(hologram.line::show)
+        MCSchedulers.getAsyncScheduler().schedule(Runnable {
+            try {
+                files.save(hologram)
+            } catch (e: Exception) {
+                Log.error("ProtonHolograms could not save the hologram $name because ${e.message}.")
+            }
+        })
+        return Created.PLACED
     }
 
     @EventHandler
@@ -42,17 +62,17 @@ class Holograms : Listener {
 
     @PreDestroy
     fun onDisable() {
-        Bukkit.getOnlinePlayers().forEach { player -> lines.forEach { it.hide(player) } }
-        lines.clear()
+        Bukkit.getOnlinePlayers().forEach { player -> holograms.values.forEach { it.line.hide(player) } }
     }
 
     private fun showLater(player: Player) {
         MCSchedulers.getEntityScheduler(player).schedule(Runnable {
-            if (player.isOnline) lines.filter { it.world == player.world.name }.forEach { it.show(player) }
+            if (player.isOnline) holograms.values.filter { it.world == player.world.name }.forEach { it.line.show(player) }
         }, 1L)
     }
 
     private companion object {
         const val HEIGHT = 2.0
+        val NAME = Regex("[A-Za-z0-9_-]{1,32}")
     }
 }
