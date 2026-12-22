@@ -7,7 +7,10 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-class HologramFiles(private val folder: File) {
+class HologramFiles(
+    private val folder: File,
+    private val report: (String) -> Unit = { Log.error(it) },
+) {
 
     private val yaml = Yaml(DumperOptions().apply {
         defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
@@ -15,9 +18,33 @@ class HologramFiles(private val folder: File) {
     })
 
     fun loadAll(): List<Hologram> {
+        if (folder.exists() && !folder.isDirectory) {
+            report("ProtonHolograms found a file named holograms where its holograms folder should be, so no holograms were loaded. Move that file away and restart.")
+            return emptyList()
+        }
         folder.mkdirs()
-        val files = folder.listFiles { file -> file.isFile && file.name.endsWith(".yml") } ?: return emptyList()
-        return files.sortedBy { it.name }.mapNotNull(::read)
+        val entries = folder.listFiles()
+        if (entries == null) {
+            report("ProtonHolograms could not read its holograms folder, so no holograms were loaded. Check that the server can read it.")
+            return emptyList()
+        }
+        val loaded = ArrayList<Hologram>()
+        val names = HashMap<String, String>()
+        for (entry in entries.sortedBy { it.name }) {
+            val fileName = entry.name
+            when {
+                fileName.startsWith(".") -> continue
+                fileName.endsWith(".yml.tmp") -> skip(fileName, "it is left from a save that did not finish")
+                !fileName.endsWith(".yml") -> skip(fileName, "hologram files end in .yml")
+                entry.isDirectory -> skip(fileName, "it is a folder, not a file")
+                else -> {
+                    val first = names.putIfAbsent(fileName.lowercase(), fileName)
+                    if (first != null) skip(fileName, "holograms/$first has the same name apart from capital letters")
+                    else read(entry)?.let(loaded::add)
+                }
+            }
+        }
+        return loaded
     }
 
     fun save(hologram: Hologram) {
@@ -34,6 +61,10 @@ class HologramFiles(private val folder: File) {
         Files.move(temp.toPath(), File(folder, "${hologram.name}.yml").toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
+    private fun skip(fileName: String, reason: String) {
+        report("ProtonHolograms skipped holograms/$fileName because $reason.")
+    }
+
     private fun read(file: File): Hologram? {
         val name = file.name.removeSuffix(".yml")
         return try {
@@ -47,7 +78,7 @@ class HologramFiles(private val folder: File) {
                 data["text"] as? String ?: error("text is missing"),
             )
         } catch (e: Exception) {
-            Log.error("ProtonHolograms could not load holograms/${file.name} because ${e.message}. That hologram stays hidden until the file is fixed.")
+            report("ProtonHolograms could not load holograms/${file.name} because ${e.message}. That hologram stays hidden until the file is fixed.")
             null
         }
     }
