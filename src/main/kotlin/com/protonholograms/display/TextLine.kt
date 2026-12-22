@@ -22,6 +22,7 @@ class TextLine(
 ) {
 
     private val uuid = UUID.randomUUID()
+    private val size = TextSize.of(text)
 
     fun distanceSquared(px: Double, py: Double, pz: Double): Double {
         val dx = x - px
@@ -31,11 +32,13 @@ class TextLine(
     }
 
     fun write(user: User) {
-        val (textIndex, billboardIndex) = DisplayData.indices ?: return
+        val indices = DisplayData.indices ?: return
         user.writePacket(WrapperPlayServerSpawnEntity(entityId, Optional.of(uuid), EntityTypes.TEXT_DISPLAY, Vector3d(x, y, z), 0f, 0f, 0f, 0, Optional.empty()))
         user.writePacket(WrapperPlayServerEntityMetadata(entityId, listOf(
-            EntityData(textIndex, EntityDataTypes.ADV_COMPONENT, text),
-            EntityData(billboardIndex, EntityDataTypes.BYTE, CENTER),
+            EntityData(indices.text, EntityDataTypes.ADV_COMPONENT, text),
+            EntityData(indices.billboard, EntityDataTypes.BYTE, CENTER),
+            EntityData(indices.width, EntityDataTypes.FLOAT, size.width),
+            EntityData(indices.height, EntityDataTypes.FLOAT, size.height),
         )))
     }
 
