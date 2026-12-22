@@ -37,10 +37,14 @@ class HologramFiles(
                 fileName.endsWith(".yml.tmp") -> skip(fileName, "it is left from a save that did not finish")
                 !fileName.endsWith(".yml") -> skip(fileName, "hologram files end in .yml")
                 entry.isDirectory -> skip(fileName, "it is a folder, not a file")
+                !HologramNames.valid(fileName.removeSuffix(".yml")) -> skip(fileName, "hologram names can use letters, numbers, dashes and underscores, up to 32 characters")
                 else -> {
                     val first = names.putIfAbsent(fileName.lowercase(), fileName)
                     if (first != null) skip(fileName, "holograms/$first has the same name apart from capital letters")
                     else read(entry)?.let(loaded::add)
+                    if (first == null && HologramNames.reserved(fileName.removeSuffix(".yml"))) {
+                        report("ProtonHolograms loaded holograms/$fileName, but Windows keeps that name for itself, so this folder cannot move to a Windows server. Give it another name.")
+                    }
                 }
             }
         }
@@ -83,6 +87,14 @@ class HologramFiles(
         }
     }
 
-    private fun number(data: Map<String, Any?>, key: String): Double =
-        (data[key] as? Number)?.toDouble() ?: error("$key is missing or not a number")
+    private fun number(data: Map<String, Any?>, key: String): Double {
+        val value = (data[key] as? Number)?.toDouble() ?: error("$key is missing or not a number")
+        if (value.isNaN() || value.isInfinite()) error("$key is not a real number")
+        if (value < -WORLD_EDGE || value > WORLD_EDGE) error("$key is outside the world, which ends at 30,000,000")
+        return value
+    }
+
+    private companion object {
+        const val WORLD_EDGE = 30_000_000.0
+    }
 }
