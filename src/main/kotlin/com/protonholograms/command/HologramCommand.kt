@@ -7,14 +7,13 @@ import io.fairyproject.command.annotation.Arg
 import io.fairyproject.command.annotation.Command
 import io.fairyproject.command.annotation.Wildcard
 import io.fairyproject.container.InjectableComponent
-import net.kyori.adventure.text.minimessage.MiniMessage
 
 @InjectableComponent
 @Command(value = ["ph", "protonholograms", "holo", "hologram"], permissionNode = "protonholograms.use")
 class HologramCommand(private val holograms: Holograms) : BaseCommand() {
 
     @Command(value = ["create"], permissionNode = "protonholograms.admin.create")
-    fun create(context: BukkitCommandContext, @Wildcard @Arg("text") text: String) {
+    fun create(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg("text") text: String) {
         if (!context.isPlayer) {
             context.sender.sendMessage("Only a player can place a hologram, since it appears where you stand.")
             return
@@ -23,7 +22,11 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
             context.sender.sendMessage("This server version cannot show floating text yet.")
             return
         }
-        holograms.create(context.player.location, MiniMessage.miniMessage().deserialize(text))
-        context.sender.sendMessage("Hologram placed where you stand.")
+        val reply = when (holograms.create(name, context.player.location, text)) {
+            Holograms.Created.PLACED -> "Hologram $name placed where you stand."
+            Holograms.Created.NAME_TAKEN -> "A hologram named $name already exists."
+            Holograms.Created.BAD_NAME -> "Hologram names can use letters, numbers, dashes and underscores, up to 32 characters."
+        }
+        context.sender.sendMessage(reply)
     }
 }
