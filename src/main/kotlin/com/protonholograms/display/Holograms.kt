@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
 @RegisterAsListener
 class Holograms : Listener {
 
-    enum class Created { PLACED, NAME_TAKEN, BAD_NAME }
+    enum class Created { PLACED, NOT_SAVED, NAME_TAKEN, BAD_NAME }
 
     private val holograms = ConcurrentHashMap<String, Hologram>()
     private val files by lazy {
@@ -36,19 +36,23 @@ class Holograms : Listener {
 
     fun supported(): Boolean = DisplayData.indices != null
 
-    fun create(name: String, location: Location, text: String): Created {
-        if (!NAME.matches(name)) return Created.BAD_NAME
+    fun create(name: String, location: Location, text: String, done: (Created) -> Unit) {
+        if (!NAME.matches(name)) return done(Created.BAD_NAME)
+        val key = name.lowercase()
         val hologram = Hologram(name, location.world!!.name, location.x, location.y + HEIGHT, location.z, text)
-        if (holograms.putIfAbsent(name.lowercase(), hologram) != null) return Created.NAME_TAKEN
-        Bukkit.getOnlinePlayers().filter { it.world.name == hologram.world }.forEach(hologram.line::show)
+        if (holograms.putIfAbsent(key, hologram) != null) return done(Created.NAME_TAKEN)
         MCSchedulers.getAsyncScheduler().schedule(Runnable {
             try {
                 files.save(hologram)
             } catch (e: Exception) {
+                holograms.remove(key, hologram)
                 Log.error("ProtonHolograms could not save the hologram $name because ${e.message}.")
+                done(Created.NOT_SAVED)
+                return@Runnable
             }
+            Bukkit.getOnlinePlayers().filter { it.world.name == hologram.world }.forEach(hologram.line::show)
+            done(Created.PLACED)
         })
-        return Created.PLACED
     }
 
     @EventHandler

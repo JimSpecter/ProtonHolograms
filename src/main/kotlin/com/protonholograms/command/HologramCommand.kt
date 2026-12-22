@@ -22,11 +22,16 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
             context.sender.sendMessage("This server version cannot show floating text yet.")
             return
         }
-        val reply = when (holograms.create(name, context.player.location, text)) {
-            Holograms.Created.PLACED -> "Hologram $name placed where you stand."
-            Holograms.Created.NAME_TAKEN -> "A hologram named $name already exists."
-            Holograms.Created.BAD_NAME -> "Hologram names can use letters, numbers, dashes and underscores, up to 32 characters."
+        val sender = context.sender
+        holograms.create(name, context.player.location, text) { result ->
+            sender.sendMessage(
+                when (result) {
+                    Holograms.Created.PLACED -> "Hologram $name placed where you stand."
+                    Holograms.Created.NOT_SAVED -> "Hologram $name could not be saved, so it was not placed. The console has the reason."
+                    Holograms.Created.NAME_TAKEN -> "A hologram named $name already exists."
+                    Holograms.Created.BAD_NAME -> "Hologram names can use letters, numbers, dashes and underscores, up to 32 characters."
+                }
+            )
         }
-        context.sender.sendMessage(reply)
     }
 }
