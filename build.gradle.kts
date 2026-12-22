@@ -47,7 +47,7 @@ kotlin {
 }
 
 val nativeTargets = linkedMapOf(
-    "windows-x64" to "x86_64-pc-windows-msvc",
+    "windows-x64" to "x86_64-pc-windows-gnu",
     "linux-x64" to "x86_64-unknown-linux-gnu.2.17",
     "linux-arm64" to "aarch64-unknown-linux-gnu.2.17",
     "linux-x64-musl" to "x86_64-unknown-linux-musl",
@@ -68,11 +68,7 @@ val nativeBuilds = nativeTargets.map { (platform, target) ->
         inputs.dir("native/src")
         inputs.file("native/Cargo.toml")
         outputs.file("native/target/${target.removeSuffix(".2.17")}/release/${nativeFile(platform)}")
-        if (target.endsWith("msvc")) {
-            commandLine("cargo", "build", "--release", "--target", target)
-        } else {
-            commandLine("cargo", "zigbuild", "--release", "--target", target)
-        }
+        commandLine("cargo", "zigbuild", "--release", "--target", target)
         if (target.endsWith("musl")) {
             environment("CARGO_TARGET_${target.uppercase().replace('-', '_')}_RUSTFLAGS", "-C target-feature=-crt-static")
         }
