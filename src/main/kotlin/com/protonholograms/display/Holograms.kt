@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
 @RegisterAsListener
 class Holograms : Listener {
 
-    enum class Created { PLACED, NOT_SAVED, NAME_TAKEN, BAD_NAME }
+    enum class Created { PLACED, NOT_SAVED, NAME_TAKEN, BAD_NAME, RESERVED_NAME }
 
     private val holograms = ConcurrentHashMap<String, Hologram>()
     private val grid = Grid()
@@ -47,7 +47,8 @@ class Holograms : Listener {
     fun supported(): Boolean = DisplayData.indices != null
 
     fun create(name: String, location: Location, text: String, done: (Created) -> Unit) {
-        if (!NAME.matches(name)) return done(Created.BAD_NAME)
+        if (!HologramNames.valid(name)) return done(Created.BAD_NAME)
+        if (HologramNames.reserved(name)) return done(Created.RESERVED_NAME)
         val key = name.lowercase()
         val hologram = Hologram(name, location.world!!.name, location.x, location.y + HEIGHT, location.z, text)
         if (holograms.putIfAbsent(key, hologram) != null) return done(Created.NAME_TAKEN)
@@ -97,6 +98,5 @@ class Holograms : Listener {
         const val HEIGHT = 2.0
         const val RANGE = 48.0
         const val BUDGET = 32
-        val NAME = Regex("[A-Za-z0-9_-]{1,32}")
     }
 }
