@@ -1,36 +1,42 @@
 package com.protonholograms.display
 
-import com.github.retrooper.packetevents.PacketEvents
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes
+import com.github.retrooper.packetevents.protocol.player.User
 import com.github.retrooper.packetevents.util.Vector3d
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity
 import io.github.retrooper.packetevents.util.SpigotReflectionUtil
 import net.kyori.adventure.text.Component
-import org.bukkit.entity.Player
 import java.util.Optional
 import java.util.UUID
 
-class TextLine(val world: String, private val x: Double, private val y: Double, private val z: Double, private val text: Component) {
+class TextLine(
+    val world: String,
+    val x: Double,
+    val y: Double,
+    val z: Double,
+    private val text: Component,
+    val entityId: Int = SpigotReflectionUtil.generateEntityId(),
+) {
 
-    private val entityId = SpigotReflectionUtil.generateEntityId()
     private val uuid = UUID.randomUUID()
 
-    fun show(player: Player) {
+    fun distanceSquared(px: Double, py: Double, pz: Double): Double {
+        val dx = x - px
+        val dy = y - py
+        val dz = z - pz
+        return dx * dx + dy * dy + dz * dz
+    }
+
+    fun write(user: User) {
         val (textIndex, billboardIndex) = DisplayData.indices ?: return
-        val players = PacketEvents.getAPI().playerManager
-        players.sendPacket(player, WrapperPlayServerSpawnEntity(entityId, Optional.of(uuid), EntityTypes.TEXT_DISPLAY, Vector3d(x, y, z), 0f, 0f, 0f, 0, Optional.empty()))
-        players.sendPacket(player, WrapperPlayServerEntityMetadata(entityId, listOf(
+        user.writePacket(WrapperPlayServerSpawnEntity(entityId, Optional.of(uuid), EntityTypes.TEXT_DISPLAY, Vector3d(x, y, z), 0f, 0f, 0f, 0, Optional.empty()))
+        user.writePacket(WrapperPlayServerEntityMetadata(entityId, listOf(
             EntityData(textIndex, EntityDataTypes.ADV_COMPONENT, text),
             EntityData(billboardIndex, EntityDataTypes.BYTE, CENTER),
         )))
-    }
-
-    fun hide(player: Player) {
-        PacketEvents.getAPI().playerManager.sendPacket(player, WrapperPlayServerDestroyEntities(entityId))
     }
 
     private companion object {
