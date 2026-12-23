@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 
 plugins {
     id("java-library")
@@ -62,15 +64,40 @@ fun nativeFile(platform: String) = when {
     else -> "libprotonholograms.so"
 }
 
+fun runs(vararg command: String): Boolean = try {
+    val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+    process.inputStream.readBytes()
+    process.waitFor() == 0
+} catch (e: IOException) {
+    false
+}
+
 val nativeBuilds = nativeTargets.map { (platform, target) ->
     tasks.register<Exec>("native-$platform") {
         workingDir = file("native")
         inputs.dir("native/src")
         inputs.file("native/Cargo.toml")
+        inputs.file("native/Cargo.lock")
         outputs.file("native/target/${target.removeSuffix(".2.17")}/release/${nativeFile(platform)}")
         commandLine("cargo", "zigbuild", "--release", "--target", target)
         if (target.endsWith("musl")) {
             environment("CARGO_TARGET_${target.uppercase().replace('-', '_')}_RUSTFLAGS", "-C target-feature=-crt-static")
+        }
+        val cargoErrors = ByteArrayOutputStream()
+        errorOutput = cargoErrors
+        isIgnoreExitValue = true
+        doFirst {
+            if (!runs("cargo", "--version")) {
+                throw GradleException("Building ProtonHolograms needs Rust for its native part. Install it from https://rustup.rs and build again.")
+            }
+            if (!runs("cargo", "zigbuild", "--help")) {
+                throw GradleException("Building ProtonHolograms needs cargo-zigbuild for its native part. Install it with 'cargo install cargo-zigbuild' and build again.")
+            }
+        }
+        doLast {
+            if (executionResult.get().exitValue != 0) {
+                throw GradleException("The Rust build of the native part for $platform failed. If cargo says zig was not found, install zig from https://ziglang.org/download or with 'pip install ziglang'. Cargo said:\n$cargoErrors")
+            }
         }
     }
 }
