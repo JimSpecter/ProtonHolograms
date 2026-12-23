@@ -10,11 +10,14 @@ import org.bukkit.Bukkit
 class ProtonHolograms : Plugin() {
 
     private var platform: String? = null
+    private var nativeVersion: String? = null
 
     override fun onPreEnable() {
-        platform = try {
-            Native.load(dataFolder.resolve("natives").toFile())
+        try {
+            platform = Native.load(dataFolder.resolve("natives").toFile())
+            if (platform != null) nativeVersion = Native.version()
         } catch (e: Throwable) {
+            platform = null
             Log.error("ProtonHolograms could not load its native part on this server (${Native.system()}) because ${e.message}. It stays off.")
             switchOff()
             return
@@ -28,7 +31,7 @@ class ProtonHolograms : Plugin() {
     override fun onPluginEnable() {
         val running = platform ?: return
         val version = ProtonHolograms::class.java.`package`?.implementationVersion ?: "unknown"
-        Log.info("ProtonHolograms $version is ready on $running with native ${Native.version()}.")
+        Log.info("ProtonHolograms $version is ready on $running with native $nativeVersion.")
     }
 
     private fun switchOff() {
