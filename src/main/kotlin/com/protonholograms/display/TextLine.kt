@@ -24,6 +24,9 @@ class TextLine(
     private val uuid = UUID.randomUUID()
     private val size = TextSize.of(text)
 
+    @Volatile
+    var removed = false
+
     fun distanceSquared(px: Double, py: Double, pz: Double): Double {
         val dx = x - px
         val dy = y - py

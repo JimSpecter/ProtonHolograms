@@ -52,6 +52,7 @@ class ProtonHolograms : Plugin() {
         val PERMISSIONS = listOf(
             Permission("protonholograms.use", "Lets a player use the /ph command.", PermissionDefault.OP),
             Permission("protonholograms.admin.create", "Lets a player place holograms with /ph create.", PermissionDefault.OP),
+            Permission("protonholograms.admin.delete", "Lets a player delete holograms with /ph delete.", PermissionDefault.OP),
         )
     }
 }

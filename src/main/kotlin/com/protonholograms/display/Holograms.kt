@@ -26,6 +26,8 @@ class Holograms : Listener {
 
     enum class Created { PLACED, NOT_SAVED, NAME_TAKEN, BAD_NAME, RESERVED_NAME }
 
+    enum class Deleted { DELETED, NOT_FOUND, BUSY, NOT_DELETED }
+
     private val holograms = ConcurrentHashMap<String, Hologram>()
     private val grid = Grid()
     private val viewers = ConcurrentHashMap<UUID, Viewer>()
@@ -39,6 +41,7 @@ class Holograms : Listener {
         files.loadAll().forEach {
             holograms[it.name.lowercase()] = it
             grid.add(it.line)
+            it.placed = true
         }
         PacketEvents.getAPI().eventManager.registerListener(resets)
         Bukkit.getOnlinePlayers().forEach(::watch)
@@ -62,9 +65,30 @@ class Holograms : Listener {
                 return@Runnable
             }
             grid.add(hologram.line)
+            hologram.placed = true
             done(Created.PLACED)
         })
     }
+
+    fun delete(name: String, done: (Deleted) -> Unit) {
+        val hologram = holograms[name.lowercase()] ?: return done(Deleted.NOT_FOUND)
+        if (!hologram.placed || !hologram.deleting.compareAndSet(false, true)) return done(Deleted.BUSY)
+        MCSchedulers.getAsyncScheduler().schedule(Runnable {
+            try {
+                files.delete(hologram)
+            } catch (e: Exception) {
+                hologram.deleting.set(false)
+                Log.error("ProtonHolograms could not delete the hologram ${hologram.name} because ${e.message}.")
+                done(Deleted.NOT_DELETED)
+                return@Runnable
+            }
+            holograms.remove(hologram.name.lowercase(), hologram)
+            grid.remove(hologram.line)
+            done(Deleted.DELETED)
+        })
+    }
+
+    fun names(): List<String> = holograms.values.filter { it.placed }.map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
 
     @EventHandler
     fun onJoin(event: PlayerJoinEvent) = watch(event.player)

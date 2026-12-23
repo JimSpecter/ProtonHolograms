@@ -22,6 +22,17 @@ class Grid {
         }
     }
 
+    fun remove(line: TextLine) {
+        val cells = worlds[line.world] ?: return
+        synchronized(cells) {
+            cells.chunks.computeIfPresent(key(chunk(line.x), chunk(line.z))) { _, lines ->
+                lines.filter { it !== line }.toTypedArray().takeIf { it.isNotEmpty() }
+            }
+            line.removed = true
+            cells.version++
+        }
+    }
+
     fun version(world: String): Int = worlds[world]?.version ?: 0
 
     fun near(world: String, x: Double, y: Double, z: Double, range: Double, into: MutableList<TextLine>) {

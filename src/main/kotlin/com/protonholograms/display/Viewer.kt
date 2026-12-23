@@ -80,7 +80,7 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         val iterator = shown.iterator()
         while (iterator.hasNext()) {
             val line = iterator.next()
-            if (line.distanceSquared(x, y, z) > keep) {
+            if (line.removed || line.distanceSquared(x, y, z) > keep) {
                 leaving.add(line)
                 iterator.remove()
             }

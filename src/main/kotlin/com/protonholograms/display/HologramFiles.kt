@@ -65,6 +65,10 @@ class HologramFiles(
         Files.move(temp.toPath(), File(folder, "${hologram.name}.yml").toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
+    fun delete(hologram: Hologram) {
+        Files.deleteIfExists(File(folder, "${hologram.name}.yml").toPath())
+    }
+
     private fun skip(fileName: String, reason: String) {
         report("ProtonHolograms skipped holograms/$fileName because $reason.")
     }

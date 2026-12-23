@@ -35,4 +35,38 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
             )
         }
     }
+
+    @Command(value = ["delete"], permissionNode = "protonholograms.admin.delete")
+    fun delete(context: BukkitCommandContext, @Arg("name") name: String) {
+        val sender = context.sender
+        holograms.delete(name) { result ->
+            sender.sendMessage(
+                when (result) {
+                    Holograms.Deleted.DELETED -> "Hologram $name deleted."
+                    Holograms.Deleted.NOT_FOUND -> "There is no hologram named $name."
+                    Holograms.Deleted.BUSY -> "Hologram $name is still being saved or deleted. Try again in a moment."
+                    Holograms.Deleted.NOT_DELETED -> "Hologram $name could not be deleted. The console has the reason."
+                }
+            )
+        }
+    }
+
+    @Command(value = ["list"], permissionNode = "protonholograms.use")
+    fun list(context: BukkitCommandContext, @Arg(value = "page", defaultValue = "1") page: Int) {
+        val names = holograms.names()
+        if (names.isEmpty()) {
+            context.sender.sendMessage("There are no holograms yet.")
+            return
+        }
+        val pages = (names.size + PAGE - 1) / PAGE
+        val shown = page.coerceIn(1, pages)
+        val from = (shown - 1) * PAGE
+        val to = minOf(from + PAGE, names.size)
+        context.sender.sendMessage("Holograms ${from + 1} to $to of ${names.size}: ${names.subList(from, to).joinToString(", ")}")
+        if (shown < pages) context.sender.sendMessage("Page $shown of $pages. Next page: /ph list ${shown + 1}")
+    }
+
+    private companion object {
+        const val PAGE = 20
+    }
 }
