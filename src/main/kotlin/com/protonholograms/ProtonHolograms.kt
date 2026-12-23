@@ -5,6 +5,8 @@ import io.fairyproject.FairyLaunch
 import io.fairyproject.log.Log
 import io.fairyproject.plugin.Plugin
 import org.bukkit.Bukkit
+import org.bukkit.permissions.Permission
+import org.bukkit.permissions.PermissionDefault
 
 @FairyLaunch
 class ProtonHolograms : Plugin() {
@@ -30,12 +32,26 @@ class ProtonHolograms : Plugin() {
 
     override fun onPluginEnable() {
         val running = platform ?: return
+        val manager = Bukkit.getPluginManager()
+        PERMISSIONS.filter { manager.getPermission(it.name) == null }.forEach(manager::addPermission)
         val version = ProtonHolograms::class.java.`package`?.implementationVersion ?: "unknown"
         Log.info("ProtonHolograms $version is ready on $running with native $nativeVersion.")
+    }
+
+    override fun onPluginDisable() {
+        val manager = Bukkit.getPluginManager()
+        PERMISSIONS.forEach(manager::removePermission)
     }
 
     private fun switchOff() {
         val manager = Bukkit.getPluginManager()
         manager.getPlugin("ProtonHolograms")?.let(manager::disablePlugin)
+    }
+
+    private companion object {
+        val PERMISSIONS = listOf(
+            Permission("protonholograms.use", "Lets a player use the /ph command.", PermissionDefault.OP),
+            Permission("protonholograms.admin.create", "Lets a player place holograms with /ph create.", PermissionDefault.OP),
+        )
     }
 }
