@@ -19,6 +19,12 @@ fairy {
 }
 
 repositories {
+    providers.gradleProperty("fairyRepo").orNull?.let { location ->
+        exclusiveContent {
+            forRepository { maven { url = File(location).toURI() } }
+            filter { includeGroup("io.fairyproject") }
+        }
+    }
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://repo.imanity.dev/imanity-libraries")
