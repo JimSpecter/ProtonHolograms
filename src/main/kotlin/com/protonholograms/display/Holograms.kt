@@ -8,7 +8,6 @@ import io.fairyproject.container.PreDestroy
 import io.fairyproject.log.Log
 import io.fairyproject.mc.scheduler.MCSchedulers
 import io.fairyproject.scheduler.response.TaskResponse
-import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Player
@@ -25,11 +24,11 @@ import java.util.concurrent.ConcurrentHashMap
 @RegisterAsListener
 class Holograms : Listener {
 
-    enum class Created { PLACED, NOT_SAVED, NAME_TAKEN, BAD_NAME, RESERVED_NAME }
+    enum class Created { PLACED, NOT_SAVED, NAME_TAKEN, BAD_NAME, RESERVED_NAME, BAD_TEXT }
 
     enum class Deleted { DELETED, NOT_FOUND, BUSY, NOT_DELETED }
 
-    enum class Edited { EDITED, UNCHANGED, NOT_FOUND, BUSY, NOT_SAVED }
+    enum class Edited { EDITED, UNCHANGED, NOT_FOUND, BUSY, NOT_SAVED, BAD_TEXT }
 
     private val holograms = ConcurrentHashMap<String, Hologram>()
     private val grid = Grid()
@@ -55,6 +54,7 @@ class Holograms : Listener {
     fun create(name: String, location: Location, text: String, done: (Created) -> Unit) {
         if (!HologramNames.valid(name)) return done(Created.BAD_NAME)
         if (HologramNames.reserved(name)) return done(Created.RESERVED_NAME)
+        if (HologramText.unsupported(text).isNotEmpty()) return done(Created.BAD_TEXT)
         val key = name.lowercase()
         val hologram = Hologram(name, location.world!!.name, location.x, location.y + HEIGHT, location.z, text)
         if (holograms.putIfAbsent(key, hologram) != null) return done(Created.NAME_TAKEN)
@@ -93,7 +93,9 @@ class Holograms : Listener {
 
     fun edit(name: String, text: String, done: (Edited) -> Unit) {
         val hologram = holograms[name.lowercase()] ?: return done(Edited.NOT_FOUND)
-        val look = TextLine.Look(MiniMessage.miniMessage().deserialize(text))
+        val component = HologramText.parse(text)
+        if (HologramText.unsupported(component).isNotEmpty()) return done(Edited.BAD_TEXT)
+        val look = TextLine.Look(component)
         if (!hologram.placed || !hologram.busy.compareAndSet(false, true)) return done(Edited.BUSY)
         if (hologram.text == text) {
             hologram.busy.set(false)

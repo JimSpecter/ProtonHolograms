@@ -77,13 +77,16 @@ class HologramFiles(
         val name = file.name.removeSuffix(".yml")
         return try {
             val data = file.reader(Charsets.UTF_8).use { yaml().load<Map<String, Any?>>(it) } ?: error("the file is empty")
+            val text = data["text"] as? String ?: error("text is missing")
+            val unsupported = HologramText.unsupported(text)
+            if (unsupported.isNotEmpty()) error("its text uses ${HologramText.describe(unsupported)}, which holograms cannot use")
             Hologram(
                 name,
                 data["world"] as? String ?: error("world is missing"),
                 number(data, "x"),
                 number(data, "y"),
                 number(data, "z"),
-                data["text"] as? String ?: error("text is missing"),
+                text,
             )
         } catch (e: Exception) {
             report("ProtonHolograms could not load holograms/${file.name} because ${e.message}. That hologram stays hidden until the file is fixed.")

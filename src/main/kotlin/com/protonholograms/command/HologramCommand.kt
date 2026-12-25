@@ -1,5 +1,6 @@
 package com.protonholograms.command
 
+import com.protonholograms.display.HologramText
 import com.protonholograms.display.Holograms
 import io.fairyproject.bukkit.command.event.BukkitCommandContext
 import io.fairyproject.command.BaseCommand
@@ -31,6 +32,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
                     Holograms.Created.NAME_TAKEN -> "A hologram named $name already exists."
                     Holograms.Created.BAD_NAME -> "Hologram names can use letters, numbers, dashes and underscores, up to 32 characters."
                     Holograms.Created.RESERVED_NAME -> "$name is a name Windows keeps for itself, so the hologram file could not be saved on Windows servers. Pick another name."
+                    Holograms.Created.BAD_TEXT -> "Hologram $name was not placed. ${refused(text)}"
                 }
             )
         }
@@ -66,6 +68,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
                     Holograms.Edited.NOT_FOUND -> "There is no hologram named $name."
                     Holograms.Edited.BUSY -> "Hologram $name is still being saved or deleted. Try again in a moment."
                     Holograms.Edited.NOT_SAVED -> "Hologram $name could not be saved, so it keeps its old text. The console has the reason."
+                    Holograms.Edited.BAD_TEXT -> "Hologram $name keeps its old text. ${refused(text)}"
                 }
             )
         }
@@ -84,6 +87,12 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         val to = minOf(from + PAGE, names.size)
         context.sender.sendMessage("Holograms ${from + 1} to $to of ${names.size}: ${names.subList(from, to).joinToString(", ")}")
         if (shown < pages) context.sender.sendMessage("Page $shown of $pages. Next page: /ph list ${shown + 1}")
+    }
+
+    private fun refused(text: String): String {
+        val tags = HologramText.unsupported(text)
+        val one = tags.size == 1
+        return "Holograms cannot use ${HologramText.describe(tags)}. Nobody can click or hover a hologram, and ${if (one) "this tag" else "these tags"} can disconnect players on some game versions. Take ${if (one) "it" else "them"} out and try again."
     }
 
     private companion object {
