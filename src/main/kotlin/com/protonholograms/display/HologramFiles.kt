@@ -12,7 +12,7 @@ class HologramFiles(
     private val report: (String) -> Unit = { Log.error(it) },
 ) {
 
-    private val yaml = Yaml(DumperOptions().apply {
+    private fun yaml() = Yaml(DumperOptions().apply {
         defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
         splitLines = false
     })
@@ -61,7 +61,7 @@ class HologramFiles(
             "text" to text,
         )
         val temp = File(folder, "${hologram.name}.yml.tmp")
-        temp.writeText(yaml.dump(data), Charsets.UTF_8)
+        temp.writeText(yaml().dump(data), Charsets.UTF_8)
         Files.move(temp.toPath(), File(folder, "${hologram.name}.yml").toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
@@ -76,7 +76,7 @@ class HologramFiles(
     private fun read(file: File): Hologram? {
         val name = file.name.removeSuffix(".yml")
         return try {
-            val data = file.reader(Charsets.UTF_8).use { yaml.load<Map<String, Any?>>(it) } ?: error("the file is empty")
+            val data = file.reader(Charsets.UTF_8).use { yaml().load<Map<String, Any?>>(it) } ?: error("the file is empty")
             Hologram(
                 name,
                 data["world"] as? String ?: error("world is missing"),
