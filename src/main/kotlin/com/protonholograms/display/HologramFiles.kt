@@ -51,14 +51,14 @@ class HologramFiles(
         return loaded
     }
 
-    fun save(hologram: Hologram) {
+    fun save(hologram: Hologram, text: String = hologram.text) {
         folder.mkdirs()
         val data = linkedMapOf<String, Any>(
             "world" to hologram.world,
             "x" to hologram.x,
             "y" to hologram.y,
             "z" to hologram.z,
-            "text" to hologram.text,
+            "text" to text,
         )
         val temp = File(folder, "${hologram.name}.yml.tmp")
         temp.writeText(yaml.dump(data), Charsets.UTF_8)

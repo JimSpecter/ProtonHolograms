@@ -8,6 +8,7 @@ import io.fairyproject.container.PreDestroy
 import io.fairyproject.log.Log
 import io.fairyproject.mc.scheduler.MCSchedulers
 import io.fairyproject.scheduler.response.TaskResponse
+import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Player
@@ -27,6 +28,8 @@ class Holograms : Listener {
     enum class Created { PLACED, NOT_SAVED, NAME_TAKEN, BAD_NAME, RESERVED_NAME }
 
     enum class Deleted { DELETED, NOT_FOUND, BUSY, NOT_DELETED }
+
+    enum class Edited { EDITED, UNCHANGED, NOT_FOUND, BUSY, NOT_SAVED }
 
     private val holograms = ConcurrentHashMap<String, Hologram>()
     private val grid = Grid()
@@ -72,12 +75,12 @@ class Holograms : Listener {
 
     fun delete(name: String, done: (Deleted) -> Unit) {
         val hologram = holograms[name.lowercase()] ?: return done(Deleted.NOT_FOUND)
-        if (!hologram.placed || !hologram.deleting.compareAndSet(false, true)) return done(Deleted.BUSY)
+        if (!hologram.placed || !hologram.busy.compareAndSet(false, true)) return done(Deleted.BUSY)
         MCSchedulers.getAsyncScheduler().schedule(Runnable {
             try {
                 files.delete(hologram)
             } catch (e: Exception) {
-                hologram.deleting.set(false)
+                hologram.busy.set(false)
                 Log.error("ProtonHolograms could not delete the hologram ${hologram.name} because ${e.message}.")
                 done(Deleted.NOT_DELETED)
                 return@Runnable
@@ -85,6 +88,31 @@ class Holograms : Listener {
             holograms.remove(hologram.name.lowercase(), hologram)
             grid.remove(hologram.line)
             done(Deleted.DELETED)
+        })
+    }
+
+    fun edit(name: String, text: String, done: (Edited) -> Unit) {
+        val hologram = holograms[name.lowercase()] ?: return done(Edited.NOT_FOUND)
+        val look = TextLine.Look(MiniMessage.miniMessage().deserialize(text))
+        if (!hologram.placed || !hologram.busy.compareAndSet(false, true)) return done(Edited.BUSY)
+        if (hologram.text == text) {
+            hologram.busy.set(false)
+            return done(Edited.UNCHANGED)
+        }
+        MCSchedulers.getAsyncScheduler().schedule(Runnable {
+            try {
+                files.save(hologram, text)
+            } catch (e: Exception) {
+                hologram.busy.set(false)
+                Log.error("ProtonHolograms could not save the new text of the hologram ${hologram.name} because ${e.message}. It keeps its old text.")
+                done(Edited.NOT_SAVED)
+                return@Runnable
+            }
+            hologram.text = text
+            hologram.line.look = look
+            grid.changed(hologram.line)
+            hologram.busy.set(false)
+            done(Edited.EDITED)
         })
     }
 

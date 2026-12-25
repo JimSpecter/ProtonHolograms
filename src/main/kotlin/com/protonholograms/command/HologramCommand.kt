@@ -51,6 +51,26 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         }
     }
 
+    @Command(value = ["edit"], permissionNode = "protonholograms.admin.edit")
+    fun edit(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg("text") text: String) {
+        if (!holograms.supported()) {
+            context.sender.sendMessage("This server version cannot show floating text yet.")
+            return
+        }
+        val sender = context.sender
+        holograms.edit(name, text) { result ->
+            sender.sendMessage(
+                when (result) {
+                    Holograms.Edited.EDITED -> "Hologram $name now shows the new text."
+                    Holograms.Edited.UNCHANGED -> "Hologram $name already shows that text."
+                    Holograms.Edited.NOT_FOUND -> "There is no hologram named $name."
+                    Holograms.Edited.BUSY -> "Hologram $name is still being saved or deleted. Try again in a moment."
+                    Holograms.Edited.NOT_SAVED -> "Hologram $name could not be saved, so it keeps its old text. The console has the reason."
+                }
+            )
+        }
+    }
+
     @Command(value = ["list"], permissionNode = "protonholograms.use")
     fun list(context: BukkitCommandContext, @Arg(value = "page", defaultValue = "1") page: Int) {
         val names = holograms.names()

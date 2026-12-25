@@ -17,12 +17,18 @@ class TextLine(
     val x: Double,
     val y: Double,
     val z: Double,
-    private val text: Component,
+    text: Component,
     val entityId: Int = SpigotReflectionUtil.generateEntityId(),
 ) {
 
+    class Look(val text: Component) {
+        val size = TextSize.of(text)
+    }
+
     private val uuid = UUID.randomUUID()
-    private val size = TextSize.of(text)
+
+    @Volatile
+    var look = Look(text)
 
     @Volatile
     var removed = false
@@ -34,14 +40,23 @@ class TextLine(
         return dx * dx + dy * dy + dz * dz
     }
 
-    fun write(user: User) {
+    fun spawn(user: User, look: Look) {
         val indices = DisplayData.indices ?: return
         user.writePacket(WrapperPlayServerSpawnEntity(entityId, Optional.of(uuid), EntityTypes.TEXT_DISPLAY, Vector3d(x, y, z), 0f, 0f, 0f, 0, Optional.empty()))
         user.writePacket(WrapperPlayServerEntityMetadata(entityId, listOf(
-            EntityData(indices.text, EntityDataTypes.ADV_COMPONENT, text),
+            EntityData(indices.text, EntityDataTypes.ADV_COMPONENT, look.text),
             EntityData(indices.billboard, EntityDataTypes.BYTE, CENTER),
-            EntityData(indices.width, EntityDataTypes.FLOAT, size.width),
-            EntityData(indices.height, EntityDataTypes.FLOAT, size.height),
+            EntityData(indices.width, EntityDataTypes.FLOAT, look.size.width),
+            EntityData(indices.height, EntityDataTypes.FLOAT, look.size.height),
+        )))
+    }
+
+    fun update(user: User, look: Look) {
+        val indices = DisplayData.indices ?: return
+        user.writePacket(WrapperPlayServerEntityMetadata(entityId, listOf(
+            EntityData(indices.text, EntityDataTypes.ADV_COMPONENT, look.text),
+            EntityData(indices.width, EntityDataTypes.FLOAT, look.size.width),
+            EntityData(indices.height, EntityDataTypes.FLOAT, look.size.height),
         )))
     }
 

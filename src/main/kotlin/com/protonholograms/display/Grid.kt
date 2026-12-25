@@ -33,6 +33,13 @@ class Grid {
         }
     }
 
+    fun changed(line: TextLine) {
+        val cells = worlds[line.world] ?: return
+        synchronized(cells) {
+            cells.version++
+        }
+    }
+
     fun version(world: String): Int = worlds[world]?.version ?: 0
 
     fun near(world: String, x: Double, y: Double, z: Double, range: Double, into: MutableList<TextLine>) {
