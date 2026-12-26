@@ -1,0 +1,11 @@
+name: Idea
+description: Something you would like ProtonHolograms to do.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should it do, and what would you use it for?
+    validations:
+      required: true
