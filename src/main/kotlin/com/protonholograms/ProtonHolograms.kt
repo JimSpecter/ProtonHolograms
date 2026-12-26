@@ -54,6 +54,7 @@ class ProtonHolograms : Plugin() {
             Permission("protonholograms.admin.create", "Lets a player place holograms with /ph create.", PermissionDefault.OP),
             Permission("protonholograms.admin.delete", "Lets a player delete holograms with /ph delete.", PermissionDefault.OP),
             Permission("protonholograms.admin.edit", "Lets a player change a hologram's text with /ph edit.", PermissionDefault.OP),
+            Permission("protonholograms.admin.move", "Lets a player move holograms with /ph move.", PermissionDefault.OP),
         )
     }
 }

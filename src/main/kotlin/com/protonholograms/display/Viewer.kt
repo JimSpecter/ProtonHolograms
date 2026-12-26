@@ -7,14 +7,17 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
 
     interface Sender {
         fun ready(): Boolean
-        fun spawn(line: TextLine, look: TextLine.Look)
+        fun spawn(line: TextLine, look: TextLine.Look, place: TextLine.Place)
         fun update(line: TextLine, look: TextLine.Look)
+        fun teleport(line: TextLine, place: TextLine.Place)
         fun destroy(ids: IntArray)
         fun flush()
         fun later(task: Runnable)
     }
 
-    private val shown = HashMap<TextLine, TextLine.Look>()
+    private class Sent(val look: TextLine.Look, val place: TextLine.Place)
+
+    private val shown = HashMap<TextLine, Sent>()
     private val leaving = ArrayList<TextLine>()
     private val stale = ArrayList<TextLine>()
     private val near = ArrayList<TextLine>()
@@ -81,11 +84,11 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         val keep = (range + MARGIN) * (range + MARGIN)
         val iterator = shown.entries.iterator()
         while (iterator.hasNext()) {
-            val (line, look) = iterator.next()
-            if (line.removed || line.distanceSquared(x, y, z) > keep) {
+            val (line, sent) = iterator.next()
+            if (line.removed || line.place.world != world || line.distanceSquared(x, y, z) > keep) {
                 leaving.add(line)
                 iterator.remove()
-            } else if (line.look !== look) {
+            } else if (line.look !== sent.look || line.place !== sent.place) {
                 stale.add(line)
             }
         }
@@ -98,9 +101,12 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         val updated = minOf(budget, stale.size)
         for (i in 0 until updated) {
             val line = stale[i]
+            val sent = shown.getValue(line)
             val look = line.look
-            sender.update(line, look)
-            shown[line] = look
+            val place = line.place
+            if (look !== sent.look) sender.update(line, look)
+            if (place !== sent.place) sender.teleport(line, place)
+            shown[line] = Sent(look, place)
         }
         val updatesLeft = stale.size > updated
         stale.clear()
@@ -111,8 +117,9 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         for (i in 0 until spawned) {
             val line = near[i]
             val look = line.look
-            sender.spawn(line, look)
-            shown[line] = look
+            val place = line.place
+            sender.spawn(line, look, place)
+            shown[line] = Sent(look, place)
         }
         waiting = updatesLeft || near.size > spawned
         near.clear()

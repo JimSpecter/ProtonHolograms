@@ -30,6 +30,8 @@ class Holograms : Listener {
 
     enum class Edited { EDITED, UNCHANGED, NOT_FOUND, BUSY, NOT_SAVED, BAD_TEXT }
 
+    enum class Moved { MOVED, NOT_FOUND, BUSY, NOT_SAVED }
+
     private val holograms = ConcurrentHashMap<String, Hologram>()
     private val grid = Grid()
     private val viewers = ConcurrentHashMap<UUID, Viewer>()
@@ -115,6 +117,26 @@ class Holograms : Listener {
             grid.changed(hologram.line)
             hologram.busy.set(false)
             done(Edited.EDITED)
+        })
+    }
+
+    fun move(name: String, location: Location, done: (Moved) -> Unit) {
+        val hologram = holograms[name.lowercase()] ?: return done(Moved.NOT_FOUND)
+        val place = TextLine.Place(location.world!!.name, location.x, location.y + HEIGHT, location.z)
+        if (!hologram.placed || !hologram.busy.compareAndSet(false, true)) return done(Moved.BUSY)
+        MCSchedulers.getAsyncScheduler().schedule(Runnable {
+            try {
+                files.save(hologram, hologram.text, place)
+            } catch (e: Exception) {
+                hologram.busy.set(false)
+                Log.error("ProtonHolograms could not save the new place of the hologram ${hologram.name} because ${e.message}. It stays where it was.")
+                done(Moved.NOT_SAVED)
+                return@Runnable
+            }
+            hologram.place = place
+            grid.move(hologram.line, place)
+            hologram.busy.set(false)
+            done(Moved.MOVED)
         })
     }
 

@@ -15,26 +15,39 @@ class Grid {
     private val worlds = ConcurrentHashMap<String, Cells>()
 
     fun add(line: TextLine) {
-        val cells = worlds.computeIfAbsent(line.world) { Cells() }
+        val place = line.place
+        val cells = worlds.computeIfAbsent(place.world) { Cells() }
         synchronized(cells) {
-            cells.chunks.merge(key(chunk(line.x), chunk(line.z)), arrayOf(line)) { old, new -> old + new }
+            cells.chunks.merge(keyOf(place), arrayOf(line)) { old, new -> old + new }
             cells.version++
         }
     }
 
     fun remove(line: TextLine) {
-        val cells = worlds[line.world] ?: return
+        val place = line.place
+        val cells = worlds[place.world] ?: return
         synchronized(cells) {
-            cells.chunks.computeIfPresent(key(chunk(line.x), chunk(line.z))) { _, lines ->
-                lines.filter { it !== line }.toTypedArray().takeIf { it.isNotEmpty() }
-            }
+            drop(cells, place, line)
             line.removed = true
             cells.version++
         }
     }
 
+    fun move(line: TextLine, to: TextLine.Place) {
+        val from = line.place
+        val old = worlds[from.world]
+        if (old != null) synchronized(old) { drop(old, from, line) }
+        line.place = to
+        val cells = worlds.computeIfAbsent(to.world) { Cells() }
+        synchronized(cells) {
+            cells.chunks.merge(keyOf(to), arrayOf(line)) { before, added -> before + added }
+            cells.version++
+        }
+        if (old != null && old !== cells) synchronized(old) { old.version++ }
+    }
+
     fun changed(line: TextLine) {
-        val cells = worlds[line.world] ?: return
+        val cells = worlds[line.place.world] ?: return
         synchronized(cells) {
             cells.version++
         }
@@ -51,11 +64,19 @@ class Grid {
         for (dx in -reach..reach) {
             for (dz in -reach..reach) {
                 cells.chunks[key(centerX + dx, centerZ + dz)]?.forEach {
-                    if (it.distanceSquared(x, y, z) <= limit) into.add(it)
+                    if (it.place.world == world && it.distanceSquared(x, y, z) <= limit) into.add(it)
                 }
             }
         }
     }
+
+    private fun drop(cells: Cells, place: TextLine.Place, line: TextLine) {
+        cells.chunks.computeIfPresent(keyOf(place)) { _, lines ->
+            lines.filter { it !== line }.toTypedArray().takeIf { it.isNotEmpty() }
+        }
+    }
+
+    private fun keyOf(place: TextLine.Place): Long = key(chunk(place.x), chunk(place.z))
 
     private fun chunk(coordinate: Double): Int = floor(coordinate).toInt() shr 4
 

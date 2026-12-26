@@ -74,6 +74,29 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         }
     }
 
+    @Command(value = ["move"], permissionNode = "protonholograms.admin.move")
+    fun move(context: BukkitCommandContext, @Arg("name") name: String) {
+        if (!context.isPlayer) {
+            context.sender.sendMessage("Only a player can move a hologram, since it moves to where you stand.")
+            return
+        }
+        if (!holograms.supported()) {
+            context.sender.sendMessage("This server version cannot show floating text yet.")
+            return
+        }
+        val sender = context.sender
+        holograms.move(name, context.player.location) { result ->
+            sender.sendMessage(
+                when (result) {
+                    Holograms.Moved.MOVED -> "Hologram $name moved to where you stand."
+                    Holograms.Moved.NOT_FOUND -> "There is no hologram named $name."
+                    Holograms.Moved.BUSY -> "Hologram $name is still being saved or deleted. Try again in a moment."
+                    Holograms.Moved.NOT_SAVED -> "Hologram $name could not be saved, so it stays where it was. The console has the reason."
+                }
+            )
+        }
+    }
+
     @Command(value = ["list"], permissionNode = "protonholograms.use")
     fun list(context: BukkitCommandContext, @Arg(value = "page", defaultValue = "1") page: Int) {
         val names = holograms.names()
