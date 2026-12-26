@@ -97,6 +97,20 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         }
     }
 
+    @Command(value = ["reload"], permissionNode = "protonholograms.admin.reload")
+    fun reload(context: BukkitCommandContext) {
+        if (!holograms.supported()) {
+            context.sender.sendMessage("This server version cannot show floating text yet.")
+            return
+        }
+        val sender = context.sender
+        holograms.reload { r ->
+            sender.sendMessage("Reloaded the hologram files. ${r.added} added, ${r.removed} removed, ${r.retexted} with new text and ${r.moved} moved.")
+            if (r.broken.isNotEmpty()) sender.sendMessage("Kept the last good version of ${r.broken.joinToString(", ")}, because the file is broken. The console has the reason.")
+            if (r.busy.isNotEmpty()) sender.sendMessage("Skipped ${r.busy.joinToString(", ")}, because a save was still running. Reload again in a moment.")
+        }
+    }
+
     @Command(value = ["list"], permissionNode = "protonholograms.use")
     fun list(context: BukkitCommandContext, @Arg(value = "page", defaultValue = "1") page: Int) {
         val names = holograms.names()

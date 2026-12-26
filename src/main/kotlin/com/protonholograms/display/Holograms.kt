@@ -140,6 +140,52 @@ class Holograms : Listener {
         })
     }
 
+    class Reloaded(val added: Int, val removed: Int, val retexted: Int, val moved: Int, val broken: List<String>, val busy: List<String>)
+
+    fun reload(done: (Reloaded) -> Unit) {
+        MCSchedulers.getAsyncScheduler().schedule(Runnable {
+            val present = files.presentNames()
+            val fresh = files.loadAll().associateBy { it.name.lowercase() }
+            val diff = HologramDiff.of(HashMap(holograms), fresh, present)
+            val busy = ArrayList<String>()
+            fun claim(hologram: Hologram): Boolean = hologram.busy.compareAndSet(false, true).also { if (!it) busy += hologram.name }
+            var removed = 0
+            for (hologram in diff.removed) {
+                if (!claim(hologram)) continue
+                holograms.remove(hologram.name.lowercase(), hologram)
+                grid.remove(hologram.line)
+                removed++
+            }
+            val changed = (diff.retexted.map { it.first } + diff.moved.map { it.first }).distinct()
+            var retexted = 0
+            var moved = 0
+            for (hologram in changed) {
+                if (!claim(hologram)) continue
+                val file = fresh.getValue(hologram.name.lowercase())
+                if (file.text != hologram.text) {
+                    hologram.text = file.text
+                    hologram.line.look = TextLine.Look(HologramText.parse(file.text))
+                    grid.changed(hologram.line)
+                    retexted++
+                }
+                if (diff.moved.any { it.first === hologram }) {
+                    hologram.place = file.place
+                    grid.move(hologram.line, file.place)
+                    moved++
+                }
+                hologram.busy.set(false)
+            }
+            var added = 0
+            for (hologram in diff.added) {
+                if (holograms.putIfAbsent(hologram.name.lowercase(), hologram) != null) continue
+                grid.add(hologram.line)
+                hologram.placed = true
+                added++
+            }
+            done(Reloaded(added, removed, retexted, moved, diff.broken.map { it.name }, busy))
+        })
+    }
+
     fun names(): List<String> = holograms.values.filter { it.placed }.map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
 
     @EventHandler

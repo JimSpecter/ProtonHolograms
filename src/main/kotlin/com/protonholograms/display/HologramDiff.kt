@@ -1,0 +1,35 @@
+package com.protonholograms.display
+
+class HologramDiff(
+    val added: List<Hologram>,
+    val removed: List<Hologram>,
+    val retexted: List<Pair<Hologram, Hologram>>,
+    val moved: List<Pair<Hologram, Hologram>>,
+    val broken: List<Hologram>,
+) {
+
+    companion object {
+        fun of(current: Map<String, Hologram>, fresh: Map<String, Hologram>, present: Set<String>): HologramDiff {
+            val added = fresh.filterKeys { it !in current }.values.sortedBy { it.name }
+            val removed = ArrayList<Hologram>()
+            val retexted = ArrayList<Pair<Hologram, Hologram>>()
+            val moved = ArrayList<Pair<Hologram, Hologram>>()
+            val broken = ArrayList<Hologram>()
+            for ((key, now) in current.toSortedMap()) {
+                if (!now.placed) continue
+                val file = fresh[key]
+                when {
+                    file == null && key in present -> broken += now
+                    file == null -> removed += now
+                    else -> {
+                        if (file.text != now.text) retexted += now to file
+                        val a = now.place
+                        val b = file.place
+                        if (a.world != b.world || a.x != b.x || a.y != b.y || a.z != b.z) moved += now to file
+                    }
+                }
+            }
+            return HologramDiff(added, removed, retexted, moved, broken)
+        }
+    }
+}

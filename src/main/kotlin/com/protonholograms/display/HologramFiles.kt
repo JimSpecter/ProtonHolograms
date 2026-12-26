@@ -65,6 +65,9 @@ class HologramFiles(
         Files.move(temp.toPath(), File(folder, "${hologram.name}.yml").toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
+    fun presentNames(): Set<String> =
+        folder.listFiles()?.filter { it.isFile && it.name.endsWith(".yml") }?.map { it.name.removeSuffix(".yml").lowercase() }?.toSet() ?: emptySet()
+
     fun delete(hologram: Hologram) {
         Files.deleteIfExists(File(folder, "${hologram.name}.yml").toPath())
     }
