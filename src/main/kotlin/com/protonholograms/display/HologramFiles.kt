@@ -78,8 +78,12 @@ class HologramFiles(
         return try {
             val data = file.reader(Charsets.UTF_8).use { yaml().load<Map<String, Any?>>(it) } ?: error("the file is empty")
             val text = data["text"] as? String ?: error("text is missing")
-            val unsupported = HologramText.unsupported(text)
-            if (unsupported.isNotEmpty()) error("its text uses ${HologramText.describe(unsupported)}, which holograms cannot use")
+            when (val refusal = HologramText.refusal(text)) {
+                is HologramText.Refusal.Unsupported -> error("its text uses ${HologramText.describe(refusal.tags)}, which holograms cannot use")
+                is HologramText.Refusal.TooLong -> error("one part of its text is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES}")
+                HologramText.Refusal.Blank -> error("its text is empty")
+                null -> Unit
+            }
             Hologram(
                 name,
                 data["world"] as? String ?: error("world is missing"),

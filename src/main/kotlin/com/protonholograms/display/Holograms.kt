@@ -54,7 +54,7 @@ class Holograms : Listener {
     fun create(name: String, location: Location, text: String, done: (Created) -> Unit) {
         if (!HologramNames.valid(name)) return done(Created.BAD_NAME)
         if (HologramNames.reserved(name)) return done(Created.RESERVED_NAME)
-        if (HologramText.unsupported(text).isNotEmpty()) return done(Created.BAD_TEXT)
+        if (HologramText.refusal(text) != null) return done(Created.BAD_TEXT)
         val key = name.lowercase()
         val hologram = Hologram(name, location.world!!.name, location.x, location.y + HEIGHT, location.z, text)
         if (holograms.putIfAbsent(key, hologram) != null) return done(Created.NAME_TAKEN)
@@ -94,7 +94,7 @@ class Holograms : Listener {
     fun edit(name: String, text: String, done: (Edited) -> Unit) {
         val hologram = holograms[name.lowercase()] ?: return done(Edited.NOT_FOUND)
         val component = HologramText.parse(text)
-        if (HologramText.unsupported(component).isNotEmpty()) return done(Edited.BAD_TEXT)
+        if (HologramText.refusal(component) != null) return done(Edited.BAD_TEXT)
         val look = TextLine.Look(component)
         if (!hologram.placed || !hologram.busy.compareAndSet(false, true)) return done(Edited.BUSY)
         if (hologram.text == text) {

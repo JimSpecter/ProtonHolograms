@@ -89,10 +89,14 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         if (shown < pages) context.sender.sendMessage("Page $shown of $pages. Next page: /ph list ${shown + 1}")
     }
 
-    private fun refused(text: String): String {
-        val tags = HologramText.unsupported(text)
-        val one = tags.size == 1
-        return "Holograms cannot use ${HologramText.describe(tags)}. Nobody can click or hover a hologram, and ${if (one) "this tag" else "these tags"} can disconnect players on some game versions. Take ${if (one) "it" else "them"} out and try again."
+    private fun refused(text: String): String = when (val refusal = HologramText.refusal(text)) {
+        is HologramText.Refusal.Unsupported -> {
+            val one = refusal.tags.size == 1
+            "Holograms cannot use ${HologramText.describe(refusal.tags)}. Nobody can click or hover a hologram, and ${if (one) "this tag" else "these tags"} can disconnect players on some game versions. Take ${if (one) "it" else "them"} out and try again."
+        }
+        is HologramText.Refusal.TooLong -> "The text is too long. One part of it is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES} in one part."
+        HologramText.Refusal.Blank -> "The text is empty. Put the text after the name, with one space between them."
+        null -> "The text could not be used."
     }
 
     private companion object {

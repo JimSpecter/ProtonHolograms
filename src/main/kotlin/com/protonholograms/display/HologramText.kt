@@ -1,20 +1,41 @@
 package com.protonholograms.display
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.KeybindComponent
 import net.kyori.adventure.text.NBTComponent
 import net.kyori.adventure.text.ObjectComponent
 import net.kyori.adventure.text.ScoreComponent
 import net.kyori.adventure.text.SelectorComponent
+import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.TranslatableComponent
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.`object`.PlayerHeadObjectContents
 
 object HologramText {
 
+    sealed interface Refusal {
+        class Unsupported(val tags: List<String>) : Refusal
+        object Blank : Refusal
+        class TooLong(val bytes: Int) : Refusal
+    }
+
+    const val MAX_PART_BYTES = 65535
+
     private val miniMessage = MiniMessage.miniMessage()
     private val order = listOf("click", "hover", "insert", "selector", "score", "nbt", "head", "sprite")
 
     fun parse(text: String): Component = miniMessage.deserialize(text)
+
+    fun refusal(text: String): Refusal? = refusal(parse(text))
+
+    fun refusal(component: Component): Refusal? {
+        val tags = unsupported(component)
+        if (tags.isNotEmpty()) return Refusal.Unsupported(tags)
+        val longest = longestPart(component)
+        if (longest > MAX_PART_BYTES) return Refusal.TooLong(longest)
+        if (!visible(component)) return Refusal.Blank
+        return null
+    }
 
     fun unsupported(text: String): List<String> = unsupported(parse(text))
 
@@ -29,6 +50,14 @@ object HologramText {
         else -> "the ${tags.dropLast(1).joinToString(", ")} and ${tags.last()} tags"
     }
 
+    fun encodedLength(text: String): Int = text.sumOf { c ->
+        when {
+            c.code in 1..0x7F -> 1
+            c.code <= 0x7FF -> 2
+            else -> 3
+        }
+    }
+
     private fun collect(component: Component, found: MutableSet<String>) {
         val style = component.style()
         if (style.clickEvent() != null) found += "click"
@@ -39,10 +68,29 @@ object HologramText {
             is ScoreComponent -> found += "score"
             is NBTComponent<*, *> -> found += "nbt"
             is ObjectComponent -> found += if (component.contents() is PlayerHeadObjectContents) "head" else "sprite"
-            is TranslatableComponent -> component.arguments().forEach { argument ->
-                (argument.value() as? Component)?.let { collect(it, found) }
-            }
+            is TranslatableComponent -> arguments(component).forEach { collect(it, found) }
         }
         component.children().forEach { collect(it, found) }
     }
+
+    private fun longestPart(component: Component): Int {
+        val own = listOfNotNull(
+            (component as? TextComponent)?.content(),
+            (component as? TranslatableComponent)?.key(),
+            (component as? TranslatableComponent)?.fallback(),
+            (component as? KeybindComponent)?.keybind(),
+            component.style().font()?.asString(),
+        ).maxOfOrNull(::encodedLength) ?: 0
+        val nested = (component as? TranslatableComponent)?.let(::arguments).orEmpty() + component.children()
+        return maxOf(own, nested.maxOfOrNull(::longestPart) ?: 0)
+    }
+
+    private fun visible(component: Component): Boolean = when {
+        component is TextComponent && component.content().isNotBlank() -> true
+        component is TranslatableComponent || component is KeybindComponent -> true
+        else -> component.children().any(::visible)
+    }
+
+    private fun arguments(component: TranslatableComponent): List<Component> =
+        component.arguments().mapNotNull { it.value() as? Component }
 }
