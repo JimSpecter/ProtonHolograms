@@ -19,8 +19,10 @@ class TextLine(
     y: Double,
     z: Double,
     text: Component,
-    val entityId: Int = SpigotReflectionUtil.generateEntityId(),
+    entityId: Int? = null,
 ) {
+
+    val entityId by lazy { entityId ?: SpigotReflectionUtil.generateEntityId() }
 
     class Look(val text: Component) {
         val size = TextSize.of(text)

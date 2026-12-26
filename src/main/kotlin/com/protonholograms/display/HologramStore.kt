@@ -1,0 +1,174 @@
+package com.protonholograms.display
+
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
+
+class HologramStore(
+    private val files: HologramFiles,
+    private val grid: Grid,
+    private val lane: Executor,
+    private val report: (String) -> Unit,
+) {
+
+    enum class Created { PLACED, NOT_SAVED, NAME_TAKEN, BAD_NAME, RESERVED_NAME, BAD_TEXT }
+
+    enum class Deleted { DELETED, NOT_FOUND, NOT_DELETED }
+
+    enum class Edited { EDITED, UNCHANGED, NOT_FOUND, NOT_SAVED, BAD_TEXT }
+
+    enum class Moved { MOVED, NOT_FOUND, NOT_SAVED }
+
+    class Reloaded(
+        val read: Boolean,
+        val added: Int,
+        val removed: Int,
+        val retexted: Int,
+        val moved: Int,
+        val renamed: List<String>,
+        val broken: List<String>,
+    )
+
+    private val holograms = ConcurrentHashMap<String, Hologram>()
+
+    fun load() {
+        val found = files.loadAll()
+        when (found.problem) {
+            HologramFiles.FolderProblem.NOT_A_FOLDER -> report("ProtonHolograms found a file named holograms where its holograms folder should be, so no holograms were loaded. Move that file away and restart.")
+            HologramFiles.FolderProblem.UNREADABLE -> report("ProtonHolograms could not read its holograms folder, so no holograms were loaded. Check that the server can read it.")
+            null -> Unit
+        }
+        found.unloadable.forEach { report(hidden(it)) }
+        found.holograms.forEach {
+            holograms[it.name.lowercase()] = it
+            grid.add(it.line)
+        }
+    }
+
+    fun create(name: String, world: String, x: Double, y: Double, z: Double, text: String, done: (Created) -> Unit) {
+        if (!HologramNames.valid(name)) return done(Created.BAD_NAME)
+        if (HologramNames.reserved(name)) return done(Created.RESERVED_NAME)
+        if (HologramText.refusal(text) != null) return done(Created.BAD_TEXT)
+        job {
+            val key = name.lowercase()
+            if (holograms.containsKey(key)) return@job done(Created.NAME_TAKEN)
+            val hologram = Hologram(name, world, x, y, z, text)
+            try {
+                files.save(hologram)
+            } catch (e: Exception) {
+                report("ProtonHolograms could not save the hologram $name because ${e.message}.")
+                return@job done(Created.NOT_SAVED)
+            }
+            holograms[key] = hologram
+            grid.add(hologram.line)
+            done(Created.PLACED)
+        }
+    }
+
+    fun delete(name: String, done: (Deleted) -> Unit) {
+        job {
+            val hologram = holograms[name.lowercase()] ?: return@job done(Deleted.NOT_FOUND)
+            try {
+                files.delete(hologram)
+            } catch (e: Exception) {
+                report("ProtonHolograms could not delete the hologram ${hologram.name} because ${e.message}.")
+                return@job done(Deleted.NOT_DELETED)
+            }
+            holograms.remove(name.lowercase(), hologram)
+            grid.remove(hologram.line)
+            done(Deleted.DELETED)
+        }
+    }
+
+    fun edit(name: String, text: String, done: (Edited) -> Unit) {
+        val component = HologramText.parse(text)
+        if (HologramText.refusal(component) != null) return done(Edited.BAD_TEXT)
+        val look = TextLine.Look(component)
+        job {
+            val hologram = holograms[name.lowercase()] ?: return@job done(Edited.NOT_FOUND)
+            if (hologram.text == text) return@job done(Edited.UNCHANGED)
+            try {
+                files.save(hologram, text)
+            } catch (e: Exception) {
+                report("ProtonHolograms could not save the new text of the hologram ${hologram.name} because ${e.message}. It keeps its old text.")
+                return@job done(Edited.NOT_SAVED)
+            }
+            hologram.text = text
+            hologram.line.look = look
+            grid.changed(hologram.line)
+            done(Edited.EDITED)
+        }
+    }
+
+    fun move(name: String, world: String, x: Double, y: Double, z: Double, done: (Moved) -> Unit) {
+        val place = TextLine.Place(world, x, y, z)
+        job {
+            val hologram = holograms[name.lowercase()] ?: return@job done(Moved.NOT_FOUND)
+            try {
+                files.save(hologram, hologram.text, place)
+            } catch (e: Exception) {
+                report("ProtonHolograms could not save the new place of the hologram ${hologram.name} because ${e.message}. It stays where it was.")
+                return@job done(Moved.NOT_SAVED)
+            }
+            hologram.place = place
+            grid.move(hologram.line, place)
+            done(Moved.MOVED)
+        }
+    }
+
+    fun reload(done: (Reloaded) -> Unit) {
+        job {
+            val found = files.loadAll()
+            when (found.problem) {
+                HologramFiles.FolderProblem.NOT_A_FOLDER -> {
+                    report("ProtonHolograms found a file named holograms where its holograms folder should be, so the reload changed nothing. Move that file away and reload again.")
+                    return@job done(Reloaded(false, 0, 0, 0, 0, emptyList(), emptyList()))
+                }
+                HologramFiles.FolderProblem.UNREADABLE -> {
+                    report("ProtonHolograms could not read its holograms folder, so the reload changed nothing. Check that the server can read it and reload again.")
+                    return@job done(Reloaded(false, 0, 0, 0, 0, emptyList(), emptyList()))
+                }
+                null -> Unit
+            }
+            for (file in found.unloadable) {
+                report(if (holograms.containsKey(file.name.lowercase())) kept(file) else hidden(file))
+            }
+            val fresh = found.holograms.associateBy { it.name.lowercase() }
+            val diff = HologramDiff.of(HashMap(holograms), fresh, found.unloadable.map { it.name.lowercase() }.toSet())
+            for (hologram in diff.removed) {
+                holograms.remove(hologram.name.lowercase(), hologram)
+                grid.remove(hologram.line)
+            }
+            for ((hologram, file) in diff.renamed) hologram.name = file.name
+            for ((hologram, file) in diff.retexted) {
+                hologram.text = file.text
+                hologram.line.look = TextLine.Look(HologramText.parse(file.text))
+                grid.changed(hologram.line)
+            }
+            for ((hologram, file) in diff.moved) {
+                hologram.place = file.place
+                grid.move(hologram.line, file.place)
+            }
+            for (hologram in diff.added) {
+                holograms[hologram.name.lowercase()] = hologram
+                grid.add(hologram.line)
+            }
+            done(Reloaded(true, diff.added.size, diff.removed.size, diff.retexted.size, diff.moved.size, diff.renamed.map { it.second.name }, diff.broken.map { it.name }))
+        }
+    }
+
+    fun names(): List<String> = holograms.values.map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+
+    private fun job(work: () -> Unit) = lane.execute {
+        try {
+            work()
+        } catch (e: Exception) {
+            report("ProtonHolograms hit an error while working on its hologram files: $e")
+        }
+    }
+
+    private fun hidden(file: HologramFiles.Unloadable) =
+        "ProtonHolograms could not load holograms/${file.fileName} because ${file.reason}. That hologram stays hidden until the file is fixed."
+
+    private fun kept(file: HologramFiles.Unloadable) =
+        "ProtonHolograms could not load holograms/${file.fileName} because ${file.reason}. That hologram keeps showing its last good version until the file is fixed."
+}

@@ -1,8 +1,9 @@
 package com.protonholograms.display
 
-import java.util.concurrent.atomic.AtomicBoolean
+class Hologram(name: String, world: String, x: Double, y: Double, z: Double, text: String) {
 
-class Hologram(val name: String, world: String, x: Double, y: Double, z: Double, text: String) {
+    @Volatile
+    var name = name
 
     @Volatile
     var text = text
@@ -19,9 +20,4 @@ class Hologram(val name: String, world: String, x: Double, y: Double, z: Double,
         val at = this.place
         TextLine(at.world, at.x, at.y, at.z, HologramText.parse(this.text))
     }
-
-    @Volatile
-    var placed = false
-
-    val busy = AtomicBoolean()
 }

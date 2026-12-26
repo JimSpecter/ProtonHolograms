@@ -1,5 +1,6 @@
 package com.protonholograms.command
 
+import com.protonholograms.display.HologramStore
 import com.protonholograms.display.HologramText
 import com.protonholograms.display.Holograms
 import io.fairyproject.bukkit.command.event.BukkitCommandContext
@@ -27,12 +28,12 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         holograms.create(name, context.player.location, text) { result ->
             sender.sendMessage(
                 when (result) {
-                    Holograms.Created.PLACED -> "Hologram $name placed where you stand."
-                    Holograms.Created.NOT_SAVED -> "Hologram $name could not be saved, so it was not placed. The console has the reason."
-                    Holograms.Created.NAME_TAKEN -> "A hologram named $name already exists."
-                    Holograms.Created.BAD_NAME -> "Hologram names can use letters, numbers, dashes and underscores, up to 32 characters."
-                    Holograms.Created.RESERVED_NAME -> "$name is a name Windows keeps for itself, so the hologram file could not be saved on Windows servers. Pick another name."
-                    Holograms.Created.BAD_TEXT -> "Hologram $name was not placed. ${refused(text)}"
+                    HologramStore.Created.PLACED -> "Hologram $name placed where you stand."
+                    HologramStore.Created.NOT_SAVED -> "Hologram $name could not be saved, so it was not placed. The console has the reason."
+                    HologramStore.Created.NAME_TAKEN -> "A hologram named $name already exists."
+                    HologramStore.Created.BAD_NAME -> "Hologram names can use letters, numbers, dashes and underscores, up to 32 characters."
+                    HologramStore.Created.RESERVED_NAME -> "$name is a name Windows keeps for itself, so the hologram file could not be saved on Windows servers. Pick another name."
+                    HologramStore.Created.BAD_TEXT -> "Hologram $name was not placed. ${refused(text)}"
                 }
             )
         }
@@ -44,10 +45,9 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         holograms.delete(name) { result ->
             sender.sendMessage(
                 when (result) {
-                    Holograms.Deleted.DELETED -> "Hologram $name deleted."
-                    Holograms.Deleted.NOT_FOUND -> "There is no hologram named $name."
-                    Holograms.Deleted.BUSY -> "Hologram $name is still being saved or deleted. Try again in a moment."
-                    Holograms.Deleted.NOT_DELETED -> "Hologram $name could not be deleted. The console has the reason."
+                    HologramStore.Deleted.DELETED -> "Hologram $name deleted."
+                    HologramStore.Deleted.NOT_FOUND -> "There is no hologram named $name."
+                    HologramStore.Deleted.NOT_DELETED -> "Hologram $name could not be deleted. The console has the reason."
                 }
             )
         }
@@ -63,12 +63,11 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         holograms.edit(name, text) { result ->
             sender.sendMessage(
                 when (result) {
-                    Holograms.Edited.EDITED -> "Hologram $name now shows the new text."
-                    Holograms.Edited.UNCHANGED -> "Hologram $name already shows that text."
-                    Holograms.Edited.NOT_FOUND -> "There is no hologram named $name."
-                    Holograms.Edited.BUSY -> "Hologram $name is still being saved or deleted. Try again in a moment."
-                    Holograms.Edited.NOT_SAVED -> "Hologram $name could not be saved, so it keeps its old text. The console has the reason."
-                    Holograms.Edited.BAD_TEXT -> "Hologram $name keeps its old text. ${refused(text)}"
+                    HologramStore.Edited.EDITED -> "Hologram $name now shows the new text."
+                    HologramStore.Edited.UNCHANGED -> "Hologram $name already shows that text."
+                    HologramStore.Edited.NOT_FOUND -> "There is no hologram named $name."
+                    HologramStore.Edited.NOT_SAVED -> "Hologram $name could not be saved, so it keeps its old text. The console has the reason."
+                    HologramStore.Edited.BAD_TEXT -> "Hologram $name keeps its old text. ${refused(text)}"
                 }
             )
         }
@@ -88,10 +87,9 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         holograms.move(name, context.player.location) { result ->
             sender.sendMessage(
                 when (result) {
-                    Holograms.Moved.MOVED -> "Hologram $name moved to where you stand."
-                    Holograms.Moved.NOT_FOUND -> "There is no hologram named $name."
-                    Holograms.Moved.BUSY -> "Hologram $name is still being saved or deleted. Try again in a moment."
-                    Holograms.Moved.NOT_SAVED -> "Hologram $name could not be saved, so it stays where it was. The console has the reason."
+                    HologramStore.Moved.MOVED -> "Hologram $name moved to where you stand."
+                    HologramStore.Moved.NOT_FOUND -> "There is no hologram named $name."
+                    HologramStore.Moved.NOT_SAVED -> "Hologram $name could not be saved, so it stays where it was. The console has the reason."
                 }
             )
         }
@@ -105,9 +103,13 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         }
         val sender = context.sender
         holograms.reload { r ->
-            sender.sendMessage("Reloaded the hologram files. ${r.added} added, ${r.removed} removed, ${r.retexted} with new text and ${r.moved} moved.")
-            if (r.broken.isNotEmpty()) sender.sendMessage("Kept the last good version of ${r.broken.joinToString(", ")}, because the file is broken. The console has the reason.")
-            if (r.busy.isNotEmpty()) sender.sendMessage("Skipped ${r.busy.joinToString(", ")}, because a save was still running. Reload again in a moment.")
+            if (!r.read) {
+                sender.sendMessage("The hologram files could not be read, so nothing changed. The console has the reason.")
+            } else {
+                sender.sendMessage("Reloaded the hologram files. ${r.added} added, ${r.removed} removed, ${r.retexted} with new text and ${r.moved} moved.")
+                if (r.renamed.isNotEmpty()) sender.sendMessage("Took the new capital letters of ${r.renamed.joinToString(", ")} from the file names.")
+                if (r.broken.isNotEmpty()) sender.sendMessage("Kept the last good version of ${r.broken.joinToString(", ")}, because the file is broken. The console has the reason.")
+            }
         }
     }
 
