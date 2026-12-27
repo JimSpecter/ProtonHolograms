@@ -31,6 +31,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
                     HologramStore.Created.PLACED -> "Hologram $name placed where you stand."
                     HologramStore.Created.NOT_SAVED -> "Hologram $name could not be saved, so it was not placed. The console has the reason."
                     HologramStore.Created.NAME_TAKEN -> "A hologram named $name already exists."
+                    HologramStore.Created.FILE_IN_THE_WAY -> "Hologram $name was not placed, because the holograms folder already has a file for that name. The console says what to do."
                     HologramStore.Created.BAD_NAME -> "Hologram names can use letters, numbers, dashes and underscores, up to 32 characters."
                     HologramStore.Created.RESERVED_NAME -> "$name is a name Windows keeps for itself, so the hologram file could not be saved on Windows servers. Pick another name."
                     HologramStore.Created.BAD_TEXT -> "Hologram $name was not placed. ${refused(text)}"

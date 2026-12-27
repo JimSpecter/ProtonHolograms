@@ -10,7 +10,7 @@ class HologramStore(
     private val report: (String) -> Unit,
 ) {
 
-    enum class Created { PLACED, NOT_SAVED, NAME_TAKEN, BAD_NAME, RESERVED_NAME, BAD_TEXT }
+    enum class Created { PLACED, NOT_SAVED, NAME_TAKEN, FILE_IN_THE_WAY, BAD_NAME, RESERVED_NAME, BAD_TEXT }
 
     enum class Deleted { DELETED, NOT_FOUND, NOT_DELETED }
 
@@ -51,6 +51,11 @@ class HologramStore(
         job {
             val key = name.lowercase()
             if (holograms.containsKey(key)) return@job done(Created.NAME_TAKEN)
+            val inTheWay = files.existing(name)
+            if (inTheWay != null) {
+                report("ProtonHolograms did not create the hologram $name, because holograms/$inTheWay is already in the folder but not loaded. Reload to load it, or fix or remove it if it is broken.")
+                return@job done(Created.FILE_IN_THE_WAY)
+            }
             val hologram = Hologram(name, world, x, y, z, text)
             try {
                 files.save(hologram)
