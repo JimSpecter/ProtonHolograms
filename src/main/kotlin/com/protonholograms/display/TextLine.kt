@@ -78,6 +78,7 @@ class TextLine(
         val style = look.style
         return listOf(
             EntityData(indices.text, EntityDataTypes.ADV_COMPONENT, look.text),
+            EntityData(indices.lineWidth, EntityDataTypes.INT, TextSize.NEVER_WRAP),
             EntityData(indices.billboard, EntityDataTypes.BYTE, style.facing.id),
             EntityData(indices.width, EntityDataTypes.FLOAT, look.size.width),
             EntityData(indices.height, EntityDataTypes.FLOAT, look.size.height),
