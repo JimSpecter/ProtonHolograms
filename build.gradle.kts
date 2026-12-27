@@ -16,6 +16,7 @@ fairy {
     fairyPackage.set("com.protonholograms.fairy")
     bukkitProperties().bukkitApi = "1.13"
     bukkitProperties().foliaSupported = true
+    bukkitProperties().softDepends.add("PlaceholderAPI")
 }
 
 repositories {
@@ -28,12 +29,14 @@ repositories {
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://repo.imanity.dev/imanity-libraries")
+    maven("https://repo.extendedclip.com/releases/")
 }
 
 dependencies {
     api("io.fairyproject:bukkit-bundles")
     api("io.fairyproject:bukkit-command")
     compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
+    compileOnly("me.clip:placeholderapi:2.12.3")
 }
 
 java {

@@ -1,9 +1,12 @@
 package com.protonholograms.display
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-class Viewer(private val grid: Grid, private val sender: Sender, private val range: Double, private val budget: Int) {
+class Viewer(private val grid: Grid, private val sender: Sender, private val range: Double, private val budget: Int, val personalizing: Boolean = false) {
+
+    class Personal(val base: TextLine.Look, val key: String, val look: TextLine.Look)
 
     interface Sender {
         fun ready(): Boolean
@@ -18,6 +21,8 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
     private class Sent(val look: TextLine.Look, val place: TextLine.Place)
 
     private val shown = HashMap<TextLine, Sent>()
+    private val personal = ConcurrentHashMap<TextLine, Personal>()
+    private val needed = ConcurrentHashMap.newKeySet<TextLine>()
     private val leaving = ArrayList<TextLine>()
     private val stale = ArrayList<TextLine>()
     private val near = ArrayList<TextLine>()
@@ -76,19 +81,21 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
             waiting = true
             return
         }
+        waiting = false
         if (world != shownWorld) {
             leaving.addAll(shown.keys)
             shown.clear()
             shownWorld = world
         }
         val keep = (range + MARGIN) * (range + MARGIN)
+        personal.keys.removeIf { it.removed || it.place.world != world || it.distanceSquared(x, y, z) > keep }
         val iterator = shown.entries.iterator()
         while (iterator.hasNext()) {
             val (line, sent) = iterator.next()
             if (line.removed || line.place.world != world || line.distanceSquared(x, y, z) > keep) {
                 leaving.add(line)
                 iterator.remove()
-            } else if (line.look !== sent.look || line.place !== sent.place) {
+            } else if ((lookFor(line) ?: sent.look) !== sent.look || line.place !== sent.place) {
                 stale.add(line)
             }
         }
@@ -102,7 +109,7 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         for (i in 0 until updated) {
             val line = stale[i]
             val sent = shown.getValue(line)
-            val look = line.look
+            val look = lookFor(line) ?: sent.look
             val place = line.place
             if (look !== sent.look) sender.update(line, look)
             if (place !== sent.place) sender.teleport(line, place)
@@ -111,19 +118,47 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         val updatesLeft = stale.size > updated
         stale.clear()
         grid.near(world, x, y, z, range, near)
-        near.removeAll { it in shown }
+        near.removeAll { it in shown || lookFor(it) == null }
         near.sortBy { it.distanceSquared(x, y, z) }
         val spawned = minOf(budget - updated, near.size)
         for (i in 0 until spawned) {
             val line = near[i]
-            val look = line.look
+            val look = lookFor(line) ?: continue
             val place = line.place
             sender.spawn(line, look, place)
             shown[line] = Sent(look, place)
         }
-        waiting = updatesLeft || near.size > spawned
+        if (updatesLeft || near.size > spawned) waiting = true
         near.clear()
         if (destroyed || updated > 0 || spawned > 0) sender.flush()
+    }
+
+    fun lookFor(line: TextLine): TextLine.Look? {
+        val base = line.look
+        if (!personalizing || base.template == null) return base
+        val mine = personal[line]
+        if (mine != null && mine.base === base) return mine.look
+        needed.add(line)
+        return null
+    }
+
+    fun personalOf(line: TextLine): Personal? = personal[line]
+
+    fun personalize(line: TextLine, mine: Personal) {
+        personal[line] = mine
+        waiting = true
+    }
+
+    fun takeNeeded(into: MutableList<TextLine>) {
+        val iterator = needed.iterator()
+        while (iterator.hasNext()) {
+            into.add(iterator.next())
+            iterator.remove()
+        }
+    }
+
+    fun personalLines(into: MutableList<TextLine>) {
+        into.addAll(personal.keys)
     }
 
     @Synchronized

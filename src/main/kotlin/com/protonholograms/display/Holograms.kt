@@ -29,6 +29,7 @@ class Holograms : Listener {
     private val grid = Grid()
     private val viewers = ConcurrentHashMap<UUID, Viewer>()
     private val resets = Resets(viewers)
+    private val placeholders by lazy { Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI") }
     private val lane = Executors.newSingleThreadExecutor { Thread(it, "ProtonHolograms files").apply { isDaemon = true } }
     private val store by lazy {
         val folder = File(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!.dataFolder, "holograms")
@@ -86,17 +87,35 @@ class Holograms : Listener {
     private fun watch(player: Player) {
         if (!supported()) return
         val user = PacketEvents.getAPI().playerManager.getUser(player) ?: return
-        val viewer = Viewer(grid, UserSender(user), RANGE, BUDGET)
+        val viewer = Viewer(grid, UserSender(user), RANGE, BUDGET, placeholders)
         viewers.put(player.uniqueId, viewer)?.close(false)
+        var ticks = 0
         MCSchedulers.getEntityScheduler(player).scheduleAtFixedRate(Callable<TaskResponse<Unit>> {
             if (viewer.closed || !player.isOnline) return@Callable TaskResponse.success(Unit)
+            if (viewer.personalizing) personalize(player, viewer, ++ticks % REFRESH == 0)
             val location = player.location
             viewer.poll(location.world!!.name, location.x, location.y, location.z)
             TaskResponse.continueTask()
         }, 1L, 1L)
     }
 
+    private fun personalize(player: Player, viewer: Viewer, all: Boolean) {
+        val lines = ArrayList<TextLine>()
+        viewer.takeNeeded(lines)
+        if (all) viewer.personalLines(lines)
+        for (line in lines.distinct()) {
+            val base = line.look
+            val template = base.template ?: continue
+            val values = PlaceholderText.names(template).map { PlaceholderBridge.value(player, it) }
+            val key = values.joinToString("\u0000")
+            val mine = viewer.personalOf(line)
+            if (mine != null && mine.base === base && mine.key == key) continue
+            viewer.personalize(line, Viewer.Personal(base, key, TextLine.Look(PlaceholderText.fill(template, values), base.style, template)))
+        }
+    }
+
     private companion object {
+        const val REFRESH = 20
         const val HEIGHT = 2.0
         const val RANGE = 48.0
         const val BUDGET = 32

@@ -30,6 +30,6 @@ class Hologram(
 
     val line by lazy {
         val at = this.place
-        TextLine(at.world, at.x, at.y, at.z, HologramText.parse(this.text), style = this.style, yaw = at.yaw)
+        TextLine.Look.of(this.text, this.style).let { TextLine(at.world, at.x, at.y, at.z, it.text, style = it.style, yaw = at.yaw, template = it.template) }
     }
 }

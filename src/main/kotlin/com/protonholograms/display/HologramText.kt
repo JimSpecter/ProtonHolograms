@@ -60,12 +60,12 @@ object HologramText {
         else -> "the ${tags.dropLast(1).joinToString(", ")} and ${tags.last()} tags"
     }
 
-    fun encodedLength(text: String): Int = text.sumOf { c ->
-        when {
-            c.code in 1..0x7F -> 1
-            c.code <= 0x7FF -> 2
-            else -> 3
-        }
+    fun encodedLength(text: String): Int = text.sumOf { encodedLength(it) }
+
+    fun encodedLength(c: Char): Int = when {
+        c.code in 1..0x7F -> 1
+        c.code <= 0x7FF -> 2
+        else -> 3
     }
 
     private fun collect(component: Component, found: MutableSet<String>) {

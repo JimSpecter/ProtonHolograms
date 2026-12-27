@@ -98,7 +98,7 @@ class HologramStore(
                 return@job done(Edited.NOT_SAVED)
             }
             hologram.text = text
-            hologram.line.look = TextLine.Look(HologramText.parse(text), hologram.style)
+            hologram.line.look = TextLine.Look.of(text, hologram.style)
             grid.changed(hologram.line)
             done(Edited.EDITED)
         }
@@ -135,7 +135,7 @@ class HologramStore(
             }
             if (style != hologram.style) {
                 hologram.style = style
-                hologram.line.look = TextLine.Look(hologram.line.look.text, style)
+                hologram.line.look = hologram.line.look.restyled(style)
                 grid.changed(hologram.line)
             }
             if (place !== now) {
@@ -173,7 +173,7 @@ class HologramStore(
             for ((hologram, file) in diff.retexted) {
                 hologram.text = file.text
                 hologram.style = file.style
-                hologram.line.look = TextLine.Look(HologramText.parse(file.text), file.style)
+                hologram.line.look = TextLine.Look.of(file.text, file.style)
                 grid.changed(hologram.line)
             }
             for ((hologram, file) in diff.moved) {

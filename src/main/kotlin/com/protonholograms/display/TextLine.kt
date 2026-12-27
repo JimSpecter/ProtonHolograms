@@ -23,12 +23,19 @@ class TextLine(
     entityId: Int? = null,
     style: Style = Style(),
     yaw: Float = 0f,
+    template: String? = null,
 ) {
 
     val entityId by lazy { entityId ?: SpigotReflectionUtil.generateEntityId() }
 
-    class Look(val text: Component, val style: Style = Style()) {
+    class Look(val text: Component, val style: Style = Style(), val template: String? = null) {
         val size = TextSize.of(text).scaled(style.size)
+
+        fun restyled(style: Style) = Look(text, style, template)
+
+        companion object {
+            fun of(text: String, style: Style) = Look(HologramText.parse(text), style, text.takeIf { PlaceholderText.names(it).isNotEmpty() })
+        }
     }
 
     class Place(val world: String, val x: Double, val y: Double, val z: Double, val yaw: Float = 0f)
@@ -36,7 +43,7 @@ class TextLine(
     private val uuid = UUID.randomUUID()
 
     @Volatile
-    var look = Look(text, style)
+    var look = Look(text, style, template)
 
     @Volatile
     var place = Place(world, x, y, z, yaw)
