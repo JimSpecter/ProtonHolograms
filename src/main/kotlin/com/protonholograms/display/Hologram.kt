@@ -1,6 +1,15 @@
 package com.protonholograms.display
 
-class Hologram(name: String, world: String, x: Double, y: Double, z: Double, text: String) {
+class Hologram(
+    name: String,
+    world: String,
+    x: Double,
+    y: Double,
+    z: Double,
+    text: String,
+    style: Style = Style(),
+    yaw: Float = 0f,
+) {
 
     @Volatile
     var name = name
@@ -9,7 +18,10 @@ class Hologram(name: String, world: String, x: Double, y: Double, z: Double, tex
     var text = text
 
     @Volatile
-    var place = TextLine.Place(world, x, y, z)
+    var style = style
+
+    @Volatile
+    var place = TextLine.Place(world, x, y, z, yaw)
 
     val world get() = place.world
     val x get() = place.x
@@ -18,6 +30,6 @@ class Hologram(name: String, world: String, x: Double, y: Double, z: Double, tex
 
     val line by lazy {
         val at = this.place
-        TextLine(at.world, at.x, at.y, at.z, HologramText.parse(this.text))
+        TextLine(at.world, at.x, at.y, at.z, HologramText.parse(this.text), style = this.style, yaw = at.yaw)
     }
 }

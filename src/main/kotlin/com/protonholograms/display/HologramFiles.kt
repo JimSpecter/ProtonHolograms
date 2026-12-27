@@ -60,14 +60,19 @@ class HologramFiles(
         return Found(loaded, unloadable, null)
     }
 
-    fun save(hologram: Hologram, text: String = hologram.text, place: TextLine.Place = hologram.place) {
+    fun save(hologram: Hologram, text: String = hologram.text, place: TextLine.Place = hologram.place, style: Style = hologram.style) {
         folder.mkdirs()
         val data = linkedMapOf<String, Any>(
             "world" to place.world,
             "x" to place.x,
             "y" to place.y,
             "z" to place.z,
+            "yaw" to place.yaw.toDouble(),
             "text" to text,
+            "facing" to style.facing.word,
+            "background" to Style.backgroundWord(style.background),
+            "shadow" to style.shadow,
+            "size" to style.size.toDouble(),
         )
         val temp = File(folder, "${hologram.name}.yml.tmp")
         temp.writeText(yaml().dump(data), Charsets.UTF_8)
@@ -100,8 +105,35 @@ class HologramFiles(
             number(data, "y"),
             number(data, "z"),
             text,
+            style(data),
+            yaw(data),
         )
     }
+
+    private fun style(data: Map<String, Any?>): Style {
+        val facing = optional(data, "facing", Style.Facing.CENTER) { (it as? String)?.let(Style.Facing::of) }
+            ?: error("facing must be center, fixed, vertical or horizontal")
+        val background = if (!data.containsKey("background")) {
+            null
+        } else {
+            val word = data["background"] as? String ?: error(BACKGROUND)
+            Style.background(word).getOrElse { error(BACKGROUND) }
+        }
+        val shadow = optional(data, "shadow", false) { it as? Boolean } ?: error("shadow must be true or false")
+        val size = optional(data, "size", 1f) { (it as? Number)?.toDouble()?.let(Style::size) }
+            ?: error("size must be a number from ${Style.MIN_SIZE} to ${Style.MAX_SIZE.toInt()}")
+        return Style(facing, background, shadow, size)
+    }
+
+    private fun yaw(data: Map<String, Any?>): Float {
+        if (!data.containsKey("yaw")) return 0f
+        val value = (data["yaw"] as? Number)?.toDouble() ?: error("yaw is not a number")
+        if (value.isNaN() || value.isInfinite()) error("yaw is not a real number")
+        return (((value % 360) + 360) % 360).toFloat()
+    }
+
+    private fun <T> optional(data: Map<String, Any?>, key: String, absent: T, read: (Any?) -> T?): T? =
+        if (!data.containsKey(key)) absent else read(data[key])
 
     private fun number(data: Map<String, Any?>, key: String): Double {
         val value = (data[key] as? Number)?.toDouble() ?: error("$key is missing or not a number")
@@ -112,5 +144,6 @@ class HologramFiles(
 
     private companion object {
         const val WORLD_EDGE = 30_000_000.0
+        const val BACKGROUND = "background must be default, none, #RRGGBB or #AARRGGBB in quotes"
     }
 }

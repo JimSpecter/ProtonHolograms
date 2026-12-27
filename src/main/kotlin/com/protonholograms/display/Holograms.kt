@@ -45,7 +45,12 @@ class Holograms : Listener {
     fun supported(): Boolean = DisplayData.indices != null
 
     fun create(name: String, location: Location, text: String, done: (HologramStore.Created) -> Unit) =
-        store.create(name, location.world!!.name, location.x, location.y + HEIGHT, location.z, text, done)
+        store.create(name, location.world!!.name, location.x, location.y + HEIGHT, location.z, facing(location), text, done)
+
+    fun restyle(name: String, location: Location?, change: (Style) -> Style, done: (HologramStore.Restyled) -> Unit) =
+        store.restyle(name, location?.let(::facing), change, done)
+
+    private fun facing(location: Location): Float = (((location.yaw - 180f) % 360f) + 360f) % 360f
 
     fun delete(name: String, done: (HologramStore.Deleted) -> Unit) = store.delete(name, done)
 

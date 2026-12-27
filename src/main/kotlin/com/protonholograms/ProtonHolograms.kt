@@ -56,6 +56,7 @@ class ProtonHolograms : Plugin() {
             Permission("protonholograms.admin.edit", "Lets a player change a hologram's text with /ph edit.", PermissionDefault.OP),
             Permission("protonholograms.admin.move", "Lets a player move holograms with /ph move.", PermissionDefault.OP),
             Permission("protonholograms.admin.reload", "Lets a player reload the hologram files with /ph reload.", PermissionDefault.OP),
+            Permission("protonholograms.admin.look", "Lets a player change how holograms face and look with /ph facing, background, shadow and size.", PermissionDefault.OP),
         )
     }
 }

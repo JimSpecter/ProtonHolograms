@@ -5,6 +5,7 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes
 import com.github.retrooper.packetevents.protocol.player.User
 import com.github.retrooper.packetevents.util.Vector3d
+import com.github.retrooper.packetevents.util.Vector3f
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity
@@ -20,23 +21,25 @@ class TextLine(
     z: Double,
     text: Component,
     entityId: Int? = null,
+    style: Style = Style(),
+    yaw: Float = 0f,
 ) {
 
     val entityId by lazy { entityId ?: SpigotReflectionUtil.generateEntityId() }
 
-    class Look(val text: Component) {
-        val size = TextSize.of(text)
+    class Look(val text: Component, val style: Style = Style()) {
+        val size = TextSize.of(text).scaled(style.size)
     }
 
-    class Place(val world: String, val x: Double, val y: Double, val z: Double)
+    class Place(val world: String, val x: Double, val y: Double, val z: Double, val yaw: Float = 0f)
 
     private val uuid = UUID.randomUUID()
 
     @Volatile
-    var look = Look(text)
+    var look = Look(text, style)
 
     @Volatile
-    var place = Place(world, x, y, z)
+    var place = Place(world, x, y, z, yaw)
 
     @Volatile
     var removed = false
@@ -51,29 +54,29 @@ class TextLine(
 
     fun spawn(user: User, look: Look, place: Place) {
         val indices = DisplayData.indices ?: return
-        user.writePacket(WrapperPlayServerSpawnEntity(entityId, Optional.of(uuid), EntityTypes.TEXT_DISPLAY, Vector3d(place.x, place.y, place.z), 0f, 0f, 0f, 0, Optional.empty()))
-        user.writePacket(WrapperPlayServerEntityMetadata(entityId, listOf(
-            EntityData(indices.text, EntityDataTypes.ADV_COMPONENT, look.text),
-            EntityData(indices.billboard, EntityDataTypes.BYTE, CENTER),
-            EntityData(indices.width, EntityDataTypes.FLOAT, look.size.width),
-            EntityData(indices.height, EntityDataTypes.FLOAT, look.size.height),
-        )))
+        user.writePacket(WrapperPlayServerSpawnEntity(entityId, Optional.of(uuid), EntityTypes.TEXT_DISPLAY, Vector3d(place.x, place.y, place.z), 0f, place.yaw, place.yaw, 0, Optional.empty()))
+        user.writePacket(WrapperPlayServerEntityMetadata(entityId, data(indices, look)))
     }
 
     fun update(user: User, look: Look) {
         val indices = DisplayData.indices ?: return
-        user.writePacket(WrapperPlayServerEntityMetadata(entityId, listOf(
-            EntityData(indices.text, EntityDataTypes.ADV_COMPONENT, look.text),
-            EntityData(indices.width, EntityDataTypes.FLOAT, look.size.width),
-            EntityData(indices.height, EntityDataTypes.FLOAT, look.size.height),
-        )))
+        user.writePacket(WrapperPlayServerEntityMetadata(entityId, data(indices, look)))
     }
 
     fun teleport(user: User, place: Place) {
-        user.writePacket(WrapperPlayServerEntityTeleport(entityId, Vector3d(place.x, place.y, place.z), 0f, 0f, false))
+        user.writePacket(WrapperPlayServerEntityTeleport(entityId, Vector3d(place.x, place.y, place.z), place.yaw, 0f, false))
     }
 
-    private companion object {
-        const val CENTER: Byte = 3
+    private fun data(indices: DisplayData.Indices, look: Look): List<EntityData<*>> {
+        val style = look.style
+        return listOf(
+            EntityData(indices.text, EntityDataTypes.ADV_COMPONENT, look.text),
+            EntityData(indices.billboard, EntityDataTypes.BYTE, style.facing.id),
+            EntityData(indices.width, EntityDataTypes.FLOAT, look.size.width),
+            EntityData(indices.height, EntityDataTypes.FLOAT, look.size.height),
+            EntityData(indices.scale, EntityDataTypes.VECTOR3F, Vector3f(style.size, style.size, style.size)),
+            EntityData(indices.background, EntityDataTypes.INT, style.background ?: Style.DEFAULT_BACKGROUND),
+            EntityData(indices.flags, EntityDataTypes.BYTE, style.flags),
+        )
     }
 }

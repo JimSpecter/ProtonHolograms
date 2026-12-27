@@ -8,6 +8,8 @@ import kotlin.math.min
 
 class TextSize(val width: Float, val height: Float) {
 
+    fun scaled(by: Float): TextSize = if (by == 1f) this else TextSize(width * by, height * by)
+
     companion object {
         private const val PIXEL = 0.025f
         private const val LINE_WIDTH = 200

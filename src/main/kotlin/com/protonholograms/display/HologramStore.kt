@@ -18,6 +18,8 @@ class HologramStore(
 
     enum class Moved { MOVED, NOT_FOUND, NOT_SAVED }
 
+    enum class Restyled { CHANGED, UNCHANGED, NOT_FOUND, NOT_SAVED }
+
     class Reloaded(
         val read: Boolean,
         val added: Int,
@@ -44,7 +46,7 @@ class HologramStore(
         }
     }
 
-    fun create(name: String, world: String, x: Double, y: Double, z: Double, text: String, done: (Created) -> Unit) {
+    fun create(name: String, world: String, x: Double, y: Double, z: Double, yaw: Float, text: String, done: (Created) -> Unit) {
         if (!HologramNames.valid(name)) return done(Created.BAD_NAME)
         if (HologramNames.reserved(name)) return done(Created.RESERVED_NAME)
         if (HologramText.refusal(text) != null) return done(Created.BAD_TEXT)
@@ -56,7 +58,7 @@ class HologramStore(
                 report("ProtonHolograms did not create the hologram $name, because holograms/$inTheWay is already in the folder but not loaded. Reload to load it, or fix or remove it if it is broken.")
                 return@job done(Created.FILE_IN_THE_WAY)
             }
-            val hologram = Hologram(name, world, x, y, z, text)
+            val hologram = Hologram(name, world, x, y, z, text, Style(), yaw)
             try {
                 files.save(hologram)
             } catch (e: Exception) {
@@ -87,7 +89,6 @@ class HologramStore(
     fun edit(name: String, text: String, done: (Edited) -> Unit) {
         val component = HologramText.parse(text)
         if (HologramText.refusal(component) != null) return done(Edited.BAD_TEXT)
-        val look = TextLine.Look(component)
         job {
             val hologram = holograms[name.lowercase()] ?: return@job done(Edited.NOT_FOUND)
             if (hologram.text == text) return@job done(Edited.UNCHANGED)
@@ -98,16 +99,16 @@ class HologramStore(
                 return@job done(Edited.NOT_SAVED)
             }
             hologram.text = text
-            hologram.line.look = look
+            hologram.line.look = TextLine.Look(component, hologram.style)
             grid.changed(hologram.line)
             done(Edited.EDITED)
         }
     }
 
     fun move(name: String, world: String, x: Double, y: Double, z: Double, done: (Moved) -> Unit) {
-        val place = TextLine.Place(world, x, y, z)
         job {
             val hologram = holograms[name.lowercase()] ?: return@job done(Moved.NOT_FOUND)
+            val place = TextLine.Place(world, x, y, z, hologram.place.yaw)
             try {
                 files.save(hologram, hologram.text, place)
             } catch (e: Exception) {
@@ -117,6 +118,32 @@ class HologramStore(
             hologram.place = place
             grid.move(hologram.line, place)
             done(Moved.MOVED)
+        }
+    }
+
+    fun restyle(name: String, yaw: Float?, change: (Style) -> Style, done: (Restyled) -> Unit) {
+        job {
+            val hologram = holograms[name.lowercase()] ?: return@job done(Restyled.NOT_FOUND)
+            val style = change(hologram.style)
+            val now = hologram.place
+            val place = if (yaw != null && yaw != now.yaw) TextLine.Place(now.world, now.x, now.y, now.z, yaw) else now
+            if (style == hologram.style && place === now) return@job done(Restyled.UNCHANGED)
+            try {
+                files.save(hologram, hologram.text, place, style)
+            } catch (e: Exception) {
+                report("ProtonHolograms could not save the new look of the hologram ${hologram.name} because ${e.message}. It keeps its old look.")
+                return@job done(Restyled.NOT_SAVED)
+            }
+            if (style != hologram.style) {
+                hologram.style = style
+                hologram.line.look = TextLine.Look(hologram.line.look.text, style)
+                grid.changed(hologram.line)
+            }
+            if (place !== now) {
+                hologram.place = place
+                grid.move(hologram.line, place)
+            }
+            done(Restyled.CHANGED)
         }
     }
 
@@ -146,7 +173,8 @@ class HologramStore(
             for ((hologram, file) in diff.renamed) hologram.name = file.name
             for ((hologram, file) in diff.retexted) {
                 hologram.text = file.text
-                hologram.line.look = TextLine.Look(HologramText.parse(file.text))
+                hologram.style = file.style
+                hologram.line.look = TextLine.Look(HologramText.parse(file.text), file.style)
                 grid.changed(hologram.line)
             }
             for ((hologram, file) in diff.moved) {

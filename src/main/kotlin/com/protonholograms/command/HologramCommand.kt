@@ -3,12 +3,14 @@ package com.protonholograms.command
 import com.protonholograms.display.HologramStore
 import com.protonholograms.display.HologramText
 import com.protonholograms.display.Holograms
+import com.protonholograms.display.Style
 import io.fairyproject.bukkit.command.event.BukkitCommandContext
 import io.fairyproject.command.BaseCommand
 import io.fairyproject.command.annotation.Arg
 import io.fairyproject.command.annotation.Command
 import io.fairyproject.command.annotation.Wildcard
 import io.fairyproject.container.InjectableComponent
+import org.bukkit.Location
 
 @InjectableComponent
 @Command(value = ["ph", "protonholograms", "holo", "hologram"], permissionNode = "protonholograms.use")
@@ -96,6 +98,68 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         }
     }
 
+    @Command(value = ["facing"], permissionNode = "protonholograms.admin.look")
+    fun facing(context: BukkitCommandContext, @Arg("name") name: String, @Arg("facing") word: String) {
+        val facing = Style.Facing.of(word)
+        if (facing == null) {
+            context.sender.sendMessage("A hologram can face center (always toward you), fixed (one way), vertical (turns side to side) or horizontal (tilts up and down).")
+            return
+        }
+        val here = if (facing == Style.Facing.FIXED && context.isPlayer) context.player.location else null
+        val done = if (here != null) "Hologram $name now stays facing the way you face." else "Hologram $name now faces ${facing.word}."
+        restyle(context, name, here, { it.copy(facing = facing) }, done)
+    }
+
+    @Command(value = ["background"], permissionNode = "protonholograms.admin.look")
+    fun background(context: BukkitCommandContext, @Arg("name") name: String, @Arg("background") word: String) {
+        val background = Style.background(word).getOrElse {
+            context.sender.sendMessage("A background is default, none, a colour like #FF0000, or a colour with see-through like #80FF0000.")
+            return
+        }
+        restyle(context, name, null, { it.copy(background = background) }, "Hologram $name now has the background ${Style.backgroundWord(background)}.")
+    }
+
+    @Command(value = ["shadow"], permissionNode = "protonholograms.admin.look")
+    fun shadow(context: BukkitCommandContext, @Arg("name") name: String, @Arg("shadow") word: String) {
+        val shadow = when (word.lowercase()) {
+            "on" -> true
+            "off" -> false
+            else -> {
+                context.sender.sendMessage("The text shadow is on or off.")
+                return
+            }
+        }
+        restyle(context, name, null, { it.copy(shadow = shadow) }, "Hologram $name now has its text shadow ${if (shadow) "on" else "off"}.")
+    }
+
+    @Command(value = ["size"], permissionNode = "protonholograms.admin.look")
+    fun size(context: BukkitCommandContext, @Arg("name") name: String, @Arg("size") word: String) {
+        val size = word.toDoubleOrNull()?.let(Style::size)
+        if (size == null) {
+            context.sender.sendMessage("The size is a number from ${Style.MIN_SIZE} to ${Style.MAX_SIZE.toInt()}, where 1 is normal.")
+            return
+        }
+        restyle(context, name, null, { it.copy(size = size) }, "Hologram $name is now size ${word.trim()}.")
+    }
+
+    private fun restyle(context: BukkitCommandContext, name: String, here: Location?, change: (Style) -> Style, changed: String) {
+        if (!holograms.supported()) {
+            context.sender.sendMessage("This server version cannot show floating text yet.")
+            return
+        }
+        val sender = context.sender
+        holograms.restyle(name, here, change) { result ->
+            sender.sendMessage(
+                when (result) {
+                    HologramStore.Restyled.CHANGED -> changed
+                    HologramStore.Restyled.UNCHANGED -> "Hologram $name already looks like that."
+                    HologramStore.Restyled.NOT_FOUND -> "There is no hologram named $name."
+                    HologramStore.Restyled.NOT_SAVED -> "Hologram $name could not be saved, so it keeps its old look. The console has the reason."
+                }
+            )
+        }
+    }
+
     @Command(value = ["reload"], permissionNode = "protonholograms.admin.reload")
     fun reload(context: BukkitCommandContext) {
         if (!holograms.supported()) {
@@ -107,7 +171,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
             if (!r.read) {
                 sender.sendMessage("The hologram files could not be read, so nothing changed. The console has the reason.")
             } else {
-                sender.sendMessage("Reloaded the hologram files. ${r.added} added, ${r.removed} removed, ${r.retexted} with new text and ${r.moved} moved.")
+                sender.sendMessage("Reloaded the hologram files. ${r.added} added, ${r.removed} removed, ${r.retexted} with new text or look and ${r.moved} moved.")
                 if (r.renamed.isNotEmpty()) sender.sendMessage("Took the new capital letters of ${r.renamed.joinToString(", ")} from the file names.")
                 if (r.broken.isNotEmpty()) sender.sendMessage("Kept the last good version of ${r.broken.joinToString(", ")}, because the file is broken. The console has the reason.")
             }
