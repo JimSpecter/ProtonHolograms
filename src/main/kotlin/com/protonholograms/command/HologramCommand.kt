@@ -17,7 +17,7 @@ import org.bukkit.Location
 class HologramCommand(private val holograms: Holograms) : BaseCommand() {
 
     @Command(value = ["create"], permissionNode = "protonholograms.admin.create")
-    fun create(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg("text") text: String) {
+    fun create(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg("text") firstWord: String) {
         if (!context.isPlayer) {
             context.sender.sendMessage("Only a player can place a hologram, since it appears where you stand.")
             return
@@ -27,6 +27,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
             return
         }
         val sender = context.sender
+        val text = typed(context, 1)
         holograms.create(name, context.player.location, text) { result ->
             sender.sendMessage(
                 when (result) {
@@ -57,12 +58,13 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
     }
 
     @Command(value = ["edit"], permissionNode = "protonholograms.admin.edit")
-    fun edit(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg("text") text: String) {
+    fun edit(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg("text") firstWord: String) {
         if (!holograms.supported()) {
             context.sender.sendMessage("This server version cannot show floating text yet.")
             return
         }
         val sender = context.sender
+        val text = typed(context, 1)
         holograms.edit(name, text) { result ->
             sender.sendMessage(
                 when (result) {
@@ -194,6 +196,8 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         if (shown < pages) context.sender.sendMessage("Page $shown of $pages. Next page: /ph list ${shown + 1}")
     }
 
+    private fun typed(context: BukkitCommandContext, from: Int): String = context.args.drop(from).joinToString(" ").trim()
+
     private fun refused(text: String): String = when (val refusal = HologramText.refusal(text)) {
         is HologramText.Refusal.Unsupported -> {
             val one = refusal.tags.size == 1
@@ -203,7 +207,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         is HologramText.Refusal.Unreadable -> "The text cannot be read, ${refusal.reason}."
         HologramText.Refusal.TooDeep -> "The text has more than ${HologramText.MAX_DEPTH} tags inside each other, and that can disconnect players. Close some of them earlier."
         HologramText.Refusal.TooBig -> "The text is more than the game can receive at once. Make it shorter or use fewer colours."
-        HologramText.Refusal.Blank -> "The text is empty. Put the text after the name, with one space between them."
+        HologramText.Refusal.Blank -> "The text is empty. Put the text after the name."
         null -> "The text could not be used."
     }
 
