@@ -6,7 +6,7 @@ class Hologram(
     x: Double,
     y: Double,
     z: Double,
-    text: String,
+    lines: List<String>,
     style: Style = Style(),
     yaw: Float = 0f,
 ) {
@@ -15,7 +15,7 @@ class Hologram(
     var name = name
 
     @Volatile
-    var text = text
+    var lines = lines
 
     @Volatile
     var style = style
@@ -30,6 +30,6 @@ class Hologram(
 
     val line by lazy {
         val at = this.place
-        TextLine.Look.of(this.text, this.style).let { TextLine(at.world, at.x, at.y, at.z, it.text, style = it.style, yaw = at.yaw, template = it.template) }
+        TextLine.Look.of(this.lines, this.style).let { TextLine(at.world, at.x, at.y, at.z, it.text, style = it.style, yaw = at.yaw, template = it.template) }
     }
 }

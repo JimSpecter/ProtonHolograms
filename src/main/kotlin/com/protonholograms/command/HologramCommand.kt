@@ -70,6 +70,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
                     HologramStore.Edited.UNCHANGED -> "Hologram $name already shows that text."
                     HologramStore.Edited.NOT_FOUND -> "There is no hologram named $name."
                     HologramStore.Edited.NOT_SAVED -> "Hologram $name could not be saved, so it keeps its old text. The console has the reason."
+                    HologramStore.Edited.MANY_LINES -> "Hologram $name has more than one line. Change them in its file and use /ph reload."
                     HologramStore.Edited.BAD_TEXT -> "Hologram $name keeps its old text. ${refused(text)}"
                 }
             )
@@ -201,6 +202,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         is HologramText.Refusal.TooLong -> "The text is too long. One part of it is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES} in one part."
         is HologramText.Refusal.Unreadable -> "The text cannot be read, ${refusal.reason}."
         HologramText.Refusal.TooDeep -> "The text has more than ${HologramText.MAX_DEPTH} tags inside each other, and that can disconnect players. Close some of them earlier."
+        HologramText.Refusal.TooBig -> "The text is more than the game can receive at once. Make it shorter or use fewer colours."
         HologramText.Refusal.Blank -> "The text is empty. Put the text after the name, with one space between them."
         null -> "The text could not be used."
     }

@@ -12,6 +12,7 @@ import java.util.function.Supplier
 
 object PlaceholderText {
 
+    private const val MAX_VALUE = 2048
     private const val VALUE = "ph"
     private const val START = '\uFDD0'
     private const val END = '\uFDD1'
@@ -37,28 +38,27 @@ object PlaceholderText {
         StandardTags.translatableFallback(),
     )
 
-    fun names(text: String): List<String> = placeholder.findAll(text).map { it.value }.toList()
+    fun names(line: String): List<String> = placeholder.findAll(line).map { it.value }.toList()
 
-    fun fill(text: String, values: List<String>): Component {
-        val names = names(text)
-        val room = (HologramText.MAX_PART_BYTES - HologramText.encodedLength(text)).coerceAtLeast(0) / names.size.coerceAtLeast(1)
-        val filled = names.zip(values).associate { (name, value) -> name to cut(value, room) }
-        return try {
-            build(text, Filler(filled, true))
-        } catch (e: RuntimeException) {
-            build(text, Filler(filled, false))
-        }
+    fun names(lines: List<String>): List<String> = lines.flatMap(::names)
+
+    fun fill(lines: List<String>, values: List<String>): Component {
+        val left = values.iterator()
+        val whole = HologramText.join(lines.map { line -> fill(line, names(line).associateWith { left.next().take(MAX_VALUE) }) })
+        return if (HologramText.tooBig(whole)) HologramText.parse(lines) else whole
     }
 
-    private fun build(text: String, filler: Filler): Component = miniMessage.deserialize(filler.mark(text), filler)
+    private fun fill(line: String, values: Map<String, String>): Component {
+        if (values.isEmpty()) return HologramText.parse(line)
+        return build(line, Filler(values, true)) ?: build(line, Filler(values, false)) ?: HologramText.parse(line)
+    }
 
-    private fun cut(value: String, bytes: Int): String {
-        if (HologramText.encodedLength(value) <= bytes) return value
-        var used = 0
-        return value.takeWhile {
-            used += HologramText.encodedLength(it)
-            used <= bytes
-        }
+    private fun build(line: String, filler: Filler): Component? = try {
+        miniMessage.deserialize(filler.mark(line), filler).takeIf { HologramText.problem(it) == null }
+    } catch (e: RuntimeException) {
+        null
+    } catch (e: StackOverflowError) {
+        null
     }
 
     private class Filler(private val values: Map<String, String>, private val insideTags: Boolean) : TagResolver {

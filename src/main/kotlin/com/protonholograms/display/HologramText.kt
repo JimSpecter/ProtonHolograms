@@ -10,6 +10,7 @@ import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.TranslatableComponent
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.`object`.PlayerHeadObjectContents
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
 
 object HologramText {
 
@@ -18,34 +19,68 @@ object HologramText {
         object Blank : Refusal
         class TooLong(val bytes: Int) : Refusal
         object TooDeep : Refusal
+        object TooBig : Refusal
         class Unreadable(val reason: String) : Refusal
     }
 
+    class Refused(val line: Int?, val refusal: Refusal)
+
     const val MAX_PART_BYTES = 65535
     const val MAX_DEPTH = 200
+    private const val MAX_CHARACTERS = 250_000
+    private const val MAX_PIECE_CHARACTERS = 256
 
     private val miniMessage = MiniMessage.miniMessage()
     private val asWritten = MiniMessage.builder().postProcessor { it }.build()
     private val order = listOf("click", "hover", "insert", "selector", "score", "nbt", "head", "sprite")
 
-    fun parse(text: String): Component = miniMessage.deserialize(text)
+    fun parse(line: String): Component = miniMessage.deserialize(line)
 
-    fun refusal(text: String): Refusal? = try {
-        if (tooDeep(text)) Refusal.TooDeep else refusal(parse(text))
-    } catch (e: StackOverflowError) {
-        Refusal.TooDeep
-    } catch (e: RuntimeException) {
-        Refusal.Unreadable(if ('§' in text) "it uses the § sign, and colours are written as tags like <red>" else "one of its tags has a value that does not work, ${e.message}")
+    fun parse(lines: List<String>): Component = join(lines.map(::parse))
+
+    fun join(lines: List<Component>): Component {
+        if (lines.size == 1) return lines[0]
+        val joined = Component.text()
+        lines.forEachIndexed { at, line ->
+            if (at > 0) joined.append(Component.newline())
+            joined.append(line)
+        }
+        return joined.build()
     }
 
-    fun refusal(component: Component): Refusal? {
-        val tags = unsupported(component)
+    fun refused(lines: List<String>): Refused? {
+        val read = ArrayList<Component>(lines.size)
+        lines.forEachIndexed { at, line ->
+            val refusal = try {
+                if (tooDeep(line)) Refusal.TooDeep else problem(parse(line).also(read::add))
+            } catch (e: StackOverflowError) {
+                Refusal.TooDeep
+            } catch (e: RuntimeException) {
+                Refusal.Unreadable(if ('§' in line) "it uses the § sign, and colours are written as tags like <red>" else "one of its tags has a value that does not work, ${e.message}")
+            }
+            if (refusal != null) return Refused(at + 1, refusal)
+        }
+        val whole = join(read)
+        return when {
+            tooBig(whole) -> Refused(null, Refusal.TooBig)
+            !visible(whole) -> Refused(null, Refusal.Blank)
+            else -> null
+        }
+    }
+
+    fun refusal(text: String): Refusal? = refused(listOf(text))?.refusal
+
+    fun problem(line: Component): Refusal? {
+        val tags = unsupported(line)
         if (tags.isNotEmpty()) return Refusal.Unsupported(tags)
-        val longest = longestPart(component)
+        if (depth(line) > MAX_DEPTH) return Refusal.TooDeep
+        val longest = longestPart(line)
         if (longest > MAX_PART_BYTES) return Refusal.TooLong(longest)
-        if (!visible(component)) return Refusal.Blank
         return null
     }
+
+    fun tooBig(whole: Component): Boolean =
+        roughSize(whole) > MAX_CHARACTERS && GsonComponentSerializer.gson().serialize(whole).length > MAX_CHARACTERS
 
     fun unsupported(text: String): List<String> = unsupported(parse(text))
 
@@ -60,12 +95,12 @@ object HologramText {
         else -> "the ${tags.dropLast(1).joinToString(", ")} and ${tags.last()} tags"
     }
 
-    fun encodedLength(text: String): Int = text.sumOf { encodedLength(it) }
-
-    fun encodedLength(c: Char): Int = when {
-        c.code in 1..0x7F -> 1
-        c.code <= 0x7FF -> 2
-        else -> 3
+    fun encodedLength(text: String): Int = text.sumOf { c ->
+        when {
+            c.code in 1..0x7F -> 1
+            c.code <= 0x7FF -> 2
+            else -> 3
+        }
     }
 
     private fun collect(component: Component, found: MutableSet<String>) {
@@ -78,29 +113,27 @@ object HologramText {
             is ScoreComponent -> found += "score"
             is NBTComponent<*, *> -> found += "nbt"
             is ObjectComponent -> found += if (component.contents() is PlayerHeadObjectContents) "head" else "sprite"
-            is TranslatableComponent -> arguments(component).forEach { collect(it, found) }
         }
-        component.children().forEach { collect(it, found) }
+        nested(component).forEach { collect(it, found) }
     }
 
-    private fun longestPart(component: Component): Int {
-        val own = listOfNotNull(
-            (component as? TextComponent)?.content(),
-            (component as? TranslatableComponent)?.key(),
-            (component as? TranslatableComponent)?.fallback(),
-            (component as? KeybindComponent)?.keybind(),
-            component.style().font()?.asString(),
-        ).maxOfOrNull(::encodedLength) ?: 0
-        val nested = (component as? TranslatableComponent)?.let(::arguments).orEmpty() + component.children()
-        return maxOf(own, nested.maxOfOrNull(::longestPart) ?: 0)
-    }
+    private fun longestPart(component: Component): Int =
+        maxOf(strings(component).maxOfOrNull(::encodedLength) ?: 0, nested(component).maxOfOrNull(::longestPart) ?: 0)
 
-    private fun tooDeep(text: String): Boolean = text.count { it == '<' } > MAX_DEPTH && depth(asWritten.deserialize(text)) > MAX_DEPTH
+    private fun roughSize(component: Component): Long =
+        MAX_PIECE_CHARACTERS + 6L * strings(component).sumOf { it.length } + nested(component).sumOf(::roughSize)
 
-    private fun depth(component: Component): Int {
-        val nested = (component as? TranslatableComponent)?.let(::arguments).orEmpty() + component.children()
-        return 1 + (nested.maxOfOrNull(::depth) ?: 0)
-    }
+    private fun strings(component: Component): List<String> = listOfNotNull(
+        (component as? TextComponent)?.content(),
+        (component as? TranslatableComponent)?.key(),
+        (component as? TranslatableComponent)?.fallback(),
+        (component as? KeybindComponent)?.keybind(),
+        component.style().font()?.asString(),
+    )
+
+    private fun tooDeep(line: String): Boolean = line.count { it == '<' } > MAX_DEPTH && depth(asWritten.deserialize(line)) > MAX_DEPTH
+
+    private fun depth(component: Component): Int = 1 + (nested(component).maxOfOrNull(::depth) ?: 0)
 
     private fun visible(component: Component): Boolean = when {
         component is TextComponent && component.content().isNotBlank() -> true
@@ -108,6 +141,6 @@ object HologramText {
         else -> component.children().any(::visible)
     }
 
-    private fun arguments(component: TranslatableComponent): List<Component> =
-        component.arguments().mapNotNull { it.value() as? Component }
+    private fun nested(component: Component): List<Component> =
+        if (component is TranslatableComponent) component.arguments().mapNotNull { it.value() as? Component } + component.children() else component.children()
 }

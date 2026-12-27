@@ -3,6 +3,7 @@ package com.protonholograms.display
 import io.fairyproject.log.Log
 import org.yaml.snakeyaml.DumperOptions
 import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.error.MarkedYAMLException
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -48,7 +49,7 @@ class HologramFiles(
                     try {
                         loaded += read(entry)
                     } catch (e: Exception) {
-                        unloadable += Unloadable(name, fileName, e.message ?: e.javaClass.simpleName)
+                        unloadable += Unloadable(name, fileName, reason(e))
                         continue
                     }
                     if (HologramNames.reserved(name)) {
@@ -60,7 +61,7 @@ class HologramFiles(
         return Found(loaded, unloadable, null)
     }
 
-    fun save(hologram: Hologram, text: String = hologram.text, place: TextLine.Place = hologram.place, style: Style = hologram.style) {
+    fun save(hologram: Hologram, lines: List<String> = hologram.lines, place: TextLine.Place = hologram.place, style: Style = hologram.style) {
         folder.mkdirs()
         val data = linkedMapOf<String, Any>(
             "world" to place.world,
@@ -68,7 +69,7 @@ class HologramFiles(
             "y" to place.y,
             "z" to place.z,
             "yaw" to place.yaw.toDouble(),
-            "text" to text,
+            "lines" to lines,
             "facing" to style.facing.word,
             "background" to Style.backgroundWord(style.background),
             "shadow" to style.shadow,
@@ -91,14 +92,18 @@ class HologramFiles(
 
     private fun read(file: File): Hologram {
         val data = file.reader(Charsets.UTF_8).use { yaml().load<Map<String, Any?>>(it) } ?: error("the file is empty")
-        val text = data["text"] as? String ?: error("text is missing")
-        when (val refusal = HologramText.refusal(text)) {
-            is HologramText.Refusal.Unsupported -> error("its text uses ${HologramText.describe(refusal.tags)}, which holograms cannot use")
-            is HologramText.Refusal.TooLong -> error("one part of its text is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES}")
-            is HologramText.Refusal.Unreadable -> error("its text cannot be read, ${refusal.reason}")
-            HologramText.Refusal.TooDeep -> error("its text has more than ${HologramText.MAX_DEPTH} tags inside each other, which can disconnect players")
-            HologramText.Refusal.Blank -> error("its text is empty")
-            null -> Unit
+        val lines = lines(data)
+        val refused = HologramText.refused(lines)
+        if (refused != null) {
+            val part = if (refused.line == null || lines.size == 1) "its text" else "its line ${refused.line}"
+            when (val refusal = refused.refusal) {
+                is HologramText.Refusal.Unsupported -> error("$part uses ${HologramText.describe(refusal.tags)}, which holograms cannot use")
+                is HologramText.Refusal.TooLong -> error("one part of $part is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES}")
+                is HologramText.Refusal.Unreadable -> error("$part cannot be read, ${refusal.reason}")
+                HologramText.Refusal.TooDeep -> error("$part has more than ${HologramText.MAX_DEPTH} tags inside each other, which can disconnect players")
+                HologramText.Refusal.TooBig -> error("its text is more than the game can receive at once")
+                HologramText.Refusal.Blank -> error("its text is empty")
+            }
         }
         return Hologram(
             file.name.removeSuffix(".yml"),
@@ -106,10 +111,32 @@ class HologramFiles(
             number(data, "x"),
             number(data, "y"),
             number(data, "z"),
-            text,
+            lines,
             style(data),
             yaw(data),
         )
+    }
+
+    private fun lines(data: Map<String, Any?>): List<String> {
+        if (data.containsKey("text") && data.containsKey("lines")) error("it has both text and lines, so keep only lines")
+        val written = when (val value = data["lines"] ?: data["text"] ?: error("lines are missing")) {
+            is String -> listOf(value.trimEnd('\n'))
+            is List<*> -> value.mapIndexed { at, line ->
+                when (line) {
+                    null -> ""
+                    is String -> line.trimEnd('\n')
+                    else -> error("line ${at + 1} is not text, so put it in quotes")
+                }
+            }
+            else -> error("lines is not a list of text")
+        }
+        if (written.isEmpty()) error("it has no lines")
+        return written.flatMap { it.split('\n') }
+    }
+
+    private fun reason(e: Exception): String {
+        val row = (e as? MarkedYAMLException)?.problemMark?.line ?: return e.message ?: e.javaClass.simpleName
+        return "row ${row + 1} of the file cannot be read, ${e.problem}. Text that starts with a sign like % or has a colon in it needs quotes"
     }
 
     private fun style(data: Map<String, Any?>): Style {

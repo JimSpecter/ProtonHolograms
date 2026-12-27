@@ -14,7 +14,7 @@ class HologramStore(
 
     enum class Deleted { DELETED, NOT_FOUND, NOT_DELETED }
 
-    enum class Edited { EDITED, UNCHANGED, NOT_FOUND, NOT_SAVED, BAD_TEXT }
+    enum class Edited { EDITED, UNCHANGED, NOT_FOUND, NOT_SAVED, BAD_TEXT, MANY_LINES }
 
     enum class Moved { MOVED, NOT_FOUND, NOT_SAVED }
 
@@ -58,7 +58,7 @@ class HologramStore(
                 report("ProtonHolograms did not create the hologram $name, because holograms/$inTheWay is already in the folder but not loaded. Reload to load it, or fix or remove it if it is broken.")
                 return@job done(Created.FILE_IN_THE_WAY)
             }
-            val hologram = Hologram(name, world, x, y, z, text, Style(), yaw)
+            val hologram = Hologram(name, world, x, y, z, listOf(text), Style(), yaw)
             try {
                 files.save(hologram)
             } catch (e: Exception) {
@@ -90,15 +90,17 @@ class HologramStore(
         if (HologramText.refusal(text) != null) return done(Edited.BAD_TEXT)
         job {
             val hologram = holograms[name.lowercase()] ?: return@job done(Edited.NOT_FOUND)
-            if (hologram.text == text) return@job done(Edited.UNCHANGED)
+            if (hologram.lines.size > 1) return@job done(Edited.MANY_LINES)
+            val lines = listOf(text)
+            if (hologram.lines == lines) return@job done(Edited.UNCHANGED)
             try {
-                files.save(hologram, text)
+                files.save(hologram, lines)
             } catch (e: Exception) {
                 report("ProtonHolograms could not save the new text of the hologram ${hologram.name} because ${e.message}. It keeps its old text.")
                 return@job done(Edited.NOT_SAVED)
             }
-            hologram.text = text
-            hologram.line.look = TextLine.Look.of(text, hologram.style)
+            hologram.lines = lines
+            hologram.line.look = TextLine.Look.of(lines, hologram.style)
             grid.changed(hologram.line)
             done(Edited.EDITED)
         }
@@ -109,7 +111,7 @@ class HologramStore(
             val hologram = holograms[name.lowercase()] ?: return@job done(Moved.NOT_FOUND)
             val place = TextLine.Place(world, x, y, z, hologram.place.yaw)
             try {
-                files.save(hologram, hologram.text, place)
+                files.save(hologram, hologram.lines, place)
             } catch (e: Exception) {
                 report("ProtonHolograms could not save the new place of the hologram ${hologram.name} because ${e.message}. It stays where it was.")
                 return@job done(Moved.NOT_SAVED)
@@ -128,7 +130,7 @@ class HologramStore(
             val place = if (yaw != null && yaw != now.yaw) TextLine.Place(now.world, now.x, now.y, now.z, yaw) else now
             if (style == hologram.style && place === now) return@job done(Restyled.UNCHANGED)
             try {
-                files.save(hologram, hologram.text, place, style)
+                files.save(hologram, hologram.lines, place, style)
             } catch (e: Exception) {
                 report("ProtonHolograms could not save the new look of the hologram ${hologram.name} because ${e.message}. It keeps its old look.")
                 return@job done(Restyled.NOT_SAVED)
@@ -171,9 +173,9 @@ class HologramStore(
             }
             for ((hologram, file) in diff.renamed) hologram.name = file.name
             for ((hologram, file) in diff.retexted) {
-                hologram.text = file.text
+                hologram.lines = file.lines
                 hologram.style = file.style
-                hologram.line.look = TextLine.Look.of(file.text, file.style)
+                hologram.line.look = TextLine.Look.of(file.lines, file.style)
                 grid.changed(hologram.line)
             }
             for ((hologram, file) in diff.moved) {

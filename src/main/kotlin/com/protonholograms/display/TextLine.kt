@@ -23,18 +23,18 @@ class TextLine(
     entityId: Int? = null,
     style: Style = Style(),
     yaw: Float = 0f,
-    template: String? = null,
+    template: List<String>? = null,
 ) {
 
     val entityId by lazy { entityId ?: SpigotReflectionUtil.generateEntityId() }
 
-    class Look(val text: Component, val style: Style = Style(), val template: String? = null) {
+    class Look(val text: Component, val style: Style = Style(), val template: List<String>? = null) {
         val size = TextSize.of(text).scaled(style.size)
 
         fun restyled(style: Style) = Look(text, style, template)
 
         companion object {
-            fun of(text: String, style: Style) = Look(HologramText.parse(text), style, text.takeIf { PlaceholderText.names(it).isNotEmpty() })
+            fun of(lines: List<String>, style: Style) = Look(HologramText.parse(lines), style, lines.takeIf { PlaceholderText.names(it).isNotEmpty() })
         }
     }
 
