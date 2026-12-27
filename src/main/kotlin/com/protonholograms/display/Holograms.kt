@@ -1,11 +1,11 @@
 package com.protonholograms.display
 
+import com.protonholograms.Console
 import com.github.retrooper.packetevents.PacketEvents
 import io.fairyproject.bukkit.listener.RegisterAsListener
 import io.fairyproject.container.InjectableComponent
 import io.fairyproject.container.PostInitialize
 import io.fairyproject.container.PreDestroy
-import io.fairyproject.log.Log
 import io.fairyproject.mc.scheduler.MCSchedulers
 import io.fairyproject.scheduler.response.TaskResponse
 import org.bukkit.Bukkit
@@ -33,7 +33,7 @@ class Holograms : Listener {
     private val lane = Executors.newSingleThreadExecutor { Thread(it, "ProtonHolograms files").apply { isDaemon = true } }
     private val store by lazy {
         val folder = File(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!.dataFolder, "holograms")
-        HologramStore(HologramFiles(folder), grid, lane) { Log.error(it) }
+        HologramStore(HologramFiles(folder), grid, lane, Console::error)
     }
 
     @PostInitialize
@@ -78,7 +78,7 @@ class Holograms : Listener {
     fun onDisable() {
         lane.shutdown()
         if (!lane.awaitTermination(10, TimeUnit.SECONDS)) {
-            Log.error("ProtonHolograms stopped before its last hologram file jobs finished. Check the holograms folder.")
+            Console.error("ProtonHolograms stopped before its last hologram file jobs finished. Check the holograms folder.")
             lane.shutdownNow()
         }
         PacketEvents.getAPI().eventManager.unregisterListener(resets)

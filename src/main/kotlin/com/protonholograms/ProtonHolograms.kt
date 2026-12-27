@@ -2,7 +2,6 @@ package com.protonholograms
 
 import com.protonholograms.natives.Native
 import io.fairyproject.FairyLaunch
-import io.fairyproject.log.Log
 import io.fairyproject.plugin.Plugin
 import org.bukkit.Bukkit
 import org.bukkit.permissions.Permission
@@ -20,12 +19,12 @@ class ProtonHolograms : Plugin() {
             if (platform != null) nativeVersion = Native.version()
         } catch (e: Throwable) {
             platform = null
-            Log.error("ProtonHolograms could not load its native part on this server (${Native.system()}) because ${e.message}. It stays off.")
+            Console.error("ProtonHolograms could not load its native part on this server (${Native.system()}) because ${e.message}. It stays off.")
             switchOff()
             return
         }
         if (platform == null) {
-            Log.error("ProtonHolograms cannot run on this server (${Native.system()}). It runs on Windows x64, Linux x64 or ARM64, and macOS. It stays off.")
+            Console.error("ProtonHolograms cannot run on this server (${Native.system()}). It runs on Windows x64, Linux x64 or ARM64, and macOS. It stays off.")
             switchOff()
         }
     }
@@ -35,7 +34,7 @@ class ProtonHolograms : Plugin() {
         val manager = Bukkit.getPluginManager()
         PERMISSIONS.filter { manager.getPermission(it.name) == null }.forEach(manager::addPermission)
         val version = ProtonHolograms::class.java.`package`?.implementationVersion ?: "unknown"
-        Log.info("ProtonHolograms $version is ready on $running with native $nativeVersion.")
+        Console.info("ProtonHolograms $version is ready on $running with native $nativeVersion.")
     }
 
     override fun onPluginDisable() {

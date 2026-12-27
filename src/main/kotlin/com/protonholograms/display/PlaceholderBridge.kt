@@ -1,6 +1,6 @@
 package com.protonholograms.display
 
-import io.fairyproject.log.Log
+import com.protonholograms.Console
 import me.clip.placeholderapi.PlaceholderAPI
 import org.bukkit.entity.Player
 import java.util.concurrent.ConcurrentHashMap
@@ -10,7 +10,7 @@ object PlaceholderBridge {
     private val reported = ConcurrentHashMap.newKeySet<String>()
 
     fun value(player: Player, placeholder: String): String =
-        guarded(placeholder, { Log.error(it) }) { PlaceholderAPI.setPlaceholders(player, placeholder) }
+        guarded(placeholder, Console::error) { PlaceholderAPI.setPlaceholders(player, placeholder) }
 
     fun guarded(placeholder: String, report: (String) -> Unit, resolve: () -> String): String = try {
         resolve()

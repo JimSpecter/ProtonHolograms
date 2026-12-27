@@ -1,6 +1,6 @@
 package com.protonholograms.display
 
-import io.fairyproject.log.Log
+import com.protonholograms.Console
 import org.yaml.snakeyaml.DumperOptions
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.error.MarkedYAMLException
@@ -10,7 +10,7 @@ import java.nio.file.StandardCopyOption
 
 class HologramFiles(
     private val folder: File,
-    private val report: (String) -> Unit = { Log.error(it) },
+    private val report: (String) -> Unit = Console::error,
 ) {
 
     private fun yaml() = Yaml(DumperOptions().apply {
