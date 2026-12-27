@@ -14,7 +14,14 @@ class HologramStore(
 
     enum class Deleted { DELETED, NOT_FOUND, NOT_DELETED }
 
-    enum class Edited { EDITED, UNCHANGED, NOT_FOUND, NOT_SAVED, BAD_TEXT, MANY_LINES }
+    sealed interface Relined {
+        class Changed(val lines: Int) : Relined
+        object Unchanged : Relined
+        object NotFound : Relined
+        object NotSaved : Relined
+        class NoSuchLine(val lines: Int) : Relined
+        class BadText(val refusal: HologramText.Refusal) : Relined
+    }
 
     enum class Moved { MOVED, NOT_FOUND, NOT_SAVED }
 
@@ -86,25 +93,27 @@ class HologramStore(
         }
     }
 
-    fun edit(name: String, text: String, done: (Edited) -> Unit) {
-        if (HologramText.refusal(text) != null) return done(Edited.BAD_TEXT)
+    fun reline(name: String, change: (List<String>) -> List<String>?, done: (Relined) -> Unit) {
         job {
-            val hologram = holograms[name.lowercase()] ?: return@job done(Edited.NOT_FOUND)
-            if (hologram.lines.size > 1) return@job done(Edited.MANY_LINES)
-            val lines = listOf(text)
-            if (hologram.lines == lines) return@job done(Edited.UNCHANGED)
+            val hologram = holograms[name.lowercase()] ?: return@job done(Relined.NotFound)
+            val now = hologram.lines
+            val lines = change(now) ?: return@job done(Relined.NoSuchLine(now.size))
+            if (lines == now) return@job done(Relined.Unchanged)
+            HologramText.refused(lines)?.let { return@job done(Relined.BadText(it.refusal)) }
             try {
                 files.save(hologram, lines)
             } catch (e: Exception) {
                 report("ProtonHolograms could not save the new text of the hologram ${hologram.name} because ${e.message}. It keeps its old text.")
-                return@job done(Edited.NOT_SAVED)
+                return@job done(Relined.NotSaved)
             }
             hologram.lines = lines
             hologram.line.look = TextLine.Look.of(lines, hologram.style)
             grid.changed(hologram.line)
-            done(Edited.EDITED)
+            done(Relined.Changed(lines.size))
         }
     }
+
+    fun lines(name: String): List<String>? = holograms[name.lowercase()]?.lines
 
     fun move(name: String, world: String, x: Double, y: Double, z: Double, done: (Moved) -> Unit) {
         job {

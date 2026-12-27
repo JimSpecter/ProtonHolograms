@@ -1,5 +1,6 @@
 package com.protonholograms.command
 
+import com.protonholograms.display.HologramLines
 import com.protonholograms.display.HologramStore
 import com.protonholograms.display.HologramText
 import com.protonholograms.display.Holograms
@@ -37,7 +38,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
                     HologramStore.Created.FILE_IN_THE_WAY -> "Hologram $name was not placed, because the holograms folder already has a file for that name. The console says what to do."
                     HologramStore.Created.BAD_NAME -> "Hologram names can use letters, numbers, dashes and underscores, up to 32 characters."
                     HologramStore.Created.RESERVED_NAME -> "$name is a name Windows keeps for itself, so the hologram file could not be saved on Windows servers. Pick another name."
-                    HologramStore.Created.BAD_TEXT -> "Hologram $name was not placed. ${refused(text)}"
+                    HologramStore.Created.BAD_TEXT -> "Hologram $name was not placed. ${why(HologramText.refusal(text))}"
                 }
             )
         }
@@ -63,21 +64,93 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
             context.sender.sendMessage("This server version cannot show floating text yet.")
             return
         }
-        val sender = context.sender
         val text = typed(context, 1)
-        holograms.edit(name, text) { result ->
+        reline(context, name, { if (it.size == 1) listOf(text) else null }, "Put the text after the name.", { "Hologram $name now shows the new text." }) {
+            "Hologram $name has $it lines, so say which one to change with /ph setline $name <line> <text>. See them with /ph lines $name."
+        }
+    }
+
+    @Command(value = ["addline"], permissionNode = "protonholograms.admin.edit")
+    fun addLine(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg(value = "text", defaultValue = " ") firstWord: String) {
+        val text = typed(context, 1)
+        reline(context, name, { HologramLines.add(it, text) }, null, { "Hologram $name now has ${counted(it)}." }) { "" }
+    }
+
+    @Command(value = ["setline"], permissionNode = "protonholograms.admin.edit")
+    fun setLine(context: BukkitCommandContext, @Arg("name") name: String, @Arg("line") line: Int, @Wildcard @Arg(value = "text", defaultValue = " ") firstWord: String) {
+        val text = typed(context, 2)
+        reline(context, name, { HologramLines.set(it, line, text) }, null, { "Line $line of hologram $name now shows the new text." }) { noLine(name, it, it) }
+    }
+
+    @Command(value = ["insertline"], permissionNode = "protonholograms.admin.edit")
+    fun insertLine(context: BukkitCommandContext, @Arg("name") name: String, @Arg("line") line: Int, @Wildcard @Arg(value = "text", defaultValue = " ") firstWord: String) {
+        val text = typed(context, 2)
+        reline(context, name, { HologramLines.insert(it, line, text) }, null, { "The new text is line $line of hologram $name, which now has ${counted(it)}." }) { noLine(name, it, it + 1) }
+    }
+
+    @Command(value = ["removeline"], permissionNode = "protonholograms.admin.edit")
+    fun removeLine(context: BukkitCommandContext, @Arg("name") name: String, @Arg("line") line: Int) {
+        reline(context, name, { HologramLines.remove(it, line) }, null, { "Removed line $line of hologram $name, which now has ${counted(it)}." }) { noLine(name, it, it) }
+    }
+
+    @Command(value = ["moveline"], permissionNode = "protonholograms.admin.edit")
+    fun moveLine(context: BukkitCommandContext, @Arg("name") name: String, @Arg("from") from: Int, @Arg("to") to: Int) {
+        reline(context, name, { HologramLines.move(it, from, to) }, null, { "Line $from of hologram $name is now line $to." }) { noLine(name, it, it) }
+    }
+
+    @Command(value = ["lines"], permissionNode = "protonholograms.admin.edit")
+    fun lines(context: BukkitCommandContext, @Arg("name") name: String, @Arg(value = "page", defaultValue = "1") page: Int) {
+        val sender = context.sender
+        val lines = holograms.lines(name)
+        if (lines == null) {
+            sender.sendMessage("There is no hologram named $name.")
+            return
+        }
+        val pages = (lines.size + PAGE - 1) / PAGE
+        val shown = page.coerceIn(1, pages)
+        sender.sendMessage("Hologram $name has ${counted(lines.size)}.")
+        for (at in (shown - 1) * PAGE until minOf(shown * PAGE, lines.size)) {
+            val line = lines[at]
+            sender.sendMessage("${at + 1}. ${if (line.isBlank()) "(empty)" else if (line.length > PREVIEW) line.take(PREVIEW) + "..." else line}")
+        }
+        if (shown < pages) sender.sendMessage("Page $shown of $pages. Next page: /ph lines $name ${shown + 1}")
+    }
+
+    private fun reline(
+        context: BukkitCommandContext,
+        name: String,
+        change: (List<String>) -> List<String>?,
+        emptyHint: String?,
+        changed: (Int) -> String,
+        noSuchLine: (Int) -> String,
+    ) {
+        if (!holograms.supported()) {
+            context.sender.sendMessage("This server version cannot show floating text yet.")
+            return
+        }
+        val sender = context.sender
+        holograms.reline(name, change) { result ->
             sender.sendMessage(
                 when (result) {
-                    HologramStore.Edited.EDITED -> "Hologram $name now shows the new text."
-                    HologramStore.Edited.UNCHANGED -> "Hologram $name already shows that text."
-                    HologramStore.Edited.NOT_FOUND -> "There is no hologram named $name."
-                    HologramStore.Edited.NOT_SAVED -> "Hologram $name could not be saved, so it keeps its old text. The console has the reason."
-                    HologramStore.Edited.MANY_LINES -> "Hologram $name has more than one line. Change them in its file and use /ph reload."
-                    HologramStore.Edited.BAD_TEXT -> "Hologram $name keeps its old text. ${refused(text)}"
+                    is HologramStore.Relined.Changed -> changed(result.lines)
+                    HologramStore.Relined.Unchanged -> "Hologram $name already looks like that."
+                    HologramStore.Relined.NotFound -> "There is no hologram named $name."
+                    HologramStore.Relined.NotSaved -> "Hologram $name could not be saved, so it keeps its old text. The console has the reason."
+                    is HologramStore.Relined.NoSuchLine -> noSuchLine(result.lines)
+                    is HologramStore.Relined.BadText -> when {
+                        result.refusal != HologramText.Refusal.Blank -> "Hologram $name keeps its old text. ${why(result.refusal)}"
+                        emptyHint != null -> "Hologram $name keeps its old text. The text is empty. $emptyHint"
+                        else -> "Hologram $name keeps its old text, because it would have nothing left to show. Use /ph delete $name to remove it."
+                    }
                 }
             )
         }
     }
+
+    private fun counted(lines: Int): String = if (lines == 1) "1 line" else "$lines lines"
+
+    private fun noLine(name: String, lines: Int, last: Int): String =
+        "Hologram $name has ${counted(lines)}, so the line is ${if (last == 1) "1" else "a number from 1 to $last"}."
 
     @Command(value = ["move"], permissionNode = "protonholograms.admin.move")
     fun move(context: BukkitCommandContext, @Arg("name") name: String) {
@@ -198,7 +271,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
 
     private fun typed(context: BukkitCommandContext, from: Int): String = context.args.drop(from).joinToString(" ").trim()
 
-    private fun refused(text: String): String = when (val refusal = HologramText.refusal(text)) {
+    private fun why(refusal: HologramText.Refusal?): String = when (refusal) {
         is HologramText.Refusal.Unsupported -> {
             val one = refusal.tags.size == 1
             "Holograms cannot use ${HologramText.describe(refusal.tags)}. Nobody can click or hover a hologram, and ${if (one) "this tag" else "these tags"} can disconnect players on some game versions. Take ${if (one) "it" else "them"} out and try again."
@@ -213,5 +286,6 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
 
     private companion object {
         const val PAGE = 20
+        const val PREVIEW = 60
     }
 }

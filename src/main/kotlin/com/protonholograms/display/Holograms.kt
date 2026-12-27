@@ -55,7 +55,9 @@ class Holograms : Listener {
 
     fun delete(name: String, done: (HologramStore.Deleted) -> Unit) = store.delete(name, done)
 
-    fun edit(name: String, text: String, done: (HologramStore.Edited) -> Unit) = store.edit(name, text, done)
+    fun reline(name: String, change: (List<String>) -> List<String>?, done: (HologramStore.Relined) -> Unit) = store.reline(name, change, done)
+
+    fun lines(name: String): List<String>? = store.lines(name)
 
     fun move(name: String, location: Location, done: (HologramStore.Moved) -> Unit) =
         store.move(name, location.world!!.name, location.x, location.y + HEIGHT, location.z, done)

@@ -53,7 +53,7 @@ class ProtonHolograms : Plugin() {
             Permission("protonholograms.use", "Lets a player use the /ph command.", PermissionDefault.OP),
             Permission("protonholograms.admin.create", "Lets a player place holograms with /ph create.", PermissionDefault.OP),
             Permission("protonholograms.admin.delete", "Lets a player delete holograms with /ph delete.", PermissionDefault.OP),
-            Permission("protonholograms.admin.edit", "Lets a player change a hologram's text with /ph edit.", PermissionDefault.OP),
+            Permission("protonholograms.admin.edit", "Lets a player see and change a hologram's lines with /ph edit, lines, addline, setline, insertline, removeline and moveline.", PermissionDefault.OP),
             Permission("protonholograms.admin.move", "Lets a player move holograms with /ph move.", PermissionDefault.OP),
             Permission("protonholograms.admin.reload", "Lets a player reload the hologram files with /ph reload.", PermissionDefault.OP),
             Permission("protonholograms.admin.look", "Lets a player change how holograms face and look with /ph facing, background, shadow and size.", PermissionDefault.OP),
