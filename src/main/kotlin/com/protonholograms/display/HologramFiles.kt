@@ -95,6 +95,8 @@ class HologramFiles(
         when (val refusal = HologramText.refusal(text)) {
             is HologramText.Refusal.Unsupported -> error("its text uses ${HologramText.describe(refusal.tags)}, which holograms cannot use")
             is HologramText.Refusal.TooLong -> error("one part of its text is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES}")
+            is HologramText.Refusal.Unreadable -> error("its text cannot be read, ${refusal.reason}")
+            HologramText.Refusal.TooDeep -> error("its text has more than ${HologramText.MAX_DEPTH} tags inside each other, which can disconnect players")
             HologramText.Refusal.Blank -> error("its text is empty")
             null -> Unit
         }

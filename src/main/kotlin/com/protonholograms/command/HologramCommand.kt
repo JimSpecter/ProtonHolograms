@@ -199,6 +199,8 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
             "Holograms cannot use ${HologramText.describe(refusal.tags)}. Nobody can click or hover a hologram, and ${if (one) "this tag" else "these tags"} can disconnect players on some game versions. Take ${if (one) "it" else "them"} out and try again."
         }
         is HologramText.Refusal.TooLong -> "The text is too long. One part of it is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES} in one part."
+        is HologramText.Refusal.Unreadable -> "The text cannot be read, ${refusal.reason}."
+        HologramText.Refusal.TooDeep -> "The text has more than ${HologramText.MAX_DEPTH} tags inside each other, and that can disconnect players. Close some of them earlier."
         HologramText.Refusal.Blank -> "The text is empty. Put the text after the name, with one space between them."
         null -> "The text could not be used."
     }

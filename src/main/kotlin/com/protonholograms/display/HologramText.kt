@@ -17,16 +17,26 @@ object HologramText {
         class Unsupported(val tags: List<String>) : Refusal
         object Blank : Refusal
         class TooLong(val bytes: Int) : Refusal
+        object TooDeep : Refusal
+        class Unreadable(val reason: String) : Refusal
     }
 
     const val MAX_PART_BYTES = 65535
+    const val MAX_DEPTH = 200
 
     private val miniMessage = MiniMessage.miniMessage()
+    private val asWritten = MiniMessage.builder().postProcessor { it }.build()
     private val order = listOf("click", "hover", "insert", "selector", "score", "nbt", "head", "sprite")
 
     fun parse(text: String): Component = miniMessage.deserialize(text)
 
-    fun refusal(text: String): Refusal? = refusal(parse(text))
+    fun refusal(text: String): Refusal? = try {
+        if (tooDeep(text)) Refusal.TooDeep else refusal(parse(text))
+    } catch (e: StackOverflowError) {
+        Refusal.TooDeep
+    } catch (e: RuntimeException) {
+        Refusal.Unreadable(if ('§' in text) "it uses the § sign, and colours are written as tags like <red>" else "one of its tags has a value that does not work, ${e.message}")
+    }
 
     fun refusal(component: Component): Refusal? {
         val tags = unsupported(component)
@@ -83,6 +93,13 @@ object HologramText {
         ).maxOfOrNull(::encodedLength) ?: 0
         val nested = (component as? TranslatableComponent)?.let(::arguments).orEmpty() + component.children()
         return maxOf(own, nested.maxOfOrNull(::longestPart) ?: 0)
+    }
+
+    private fun tooDeep(text: String): Boolean = text.count { it == '<' } > MAX_DEPTH && depth(asWritten.deserialize(text)) > MAX_DEPTH
+
+    private fun depth(component: Component): Int {
+        val nested = (component as? TranslatableComponent)?.let(::arguments).orEmpty() + component.children()
+        return 1 + (nested.maxOfOrNull(::depth) ?: 0)
     }
 
     private fun visible(component: Component): Boolean = when {

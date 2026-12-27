@@ -87,8 +87,7 @@ class HologramStore(
     }
 
     fun edit(name: String, text: String, done: (Edited) -> Unit) {
-        val component = HologramText.parse(text)
-        if (HologramText.refusal(component) != null) return done(Edited.BAD_TEXT)
+        if (HologramText.refusal(text) != null) return done(Edited.BAD_TEXT)
         job {
             val hologram = holograms[name.lowercase()] ?: return@job done(Edited.NOT_FOUND)
             if (hologram.text == text) return@job done(Edited.UNCHANGED)
@@ -99,7 +98,7 @@ class HologramStore(
                 return@job done(Edited.NOT_SAVED)
             }
             hologram.text = text
-            hologram.line.look = TextLine.Look(component, hologram.style)
+            hologram.line.look = TextLine.Look(HologramText.parse(text), hologram.style)
             grid.changed(hologram.line)
             done(Edited.EDITED)
         }
