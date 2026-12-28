@@ -1,7 +1,7 @@
 package com.protonholograms.display
 
-import com.protonholograms.Console
 import com.github.retrooper.packetevents.PacketEvents
+import com.protonholograms.Console
 import io.fairyproject.bukkit.listener.RegisterAsListener
 import io.fairyproject.container.InjectableComponent
 import io.fairyproject.container.PostInitialize
@@ -27,13 +27,14 @@ import java.util.concurrent.TimeUnit
 class Holograms : Listener {
 
     private val grid = Grid()
+    private val layout = Layout(GameThings())
     private val viewers = ConcurrentHashMap<UUID, Viewer>()
     private val resets = Resets(viewers)
     private val placeholders by lazy { Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI") }
     private val lane = Executors.newSingleThreadExecutor { Thread(it, "ProtonHolograms files").apply { isDaemon = true } }
     private val store by lazy {
         val folder = File(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!.dataFolder, "holograms")
-        HologramStore(HologramFiles(folder), grid, lane, Console::error)
+        HologramStore(HologramFiles(folder, layout), layout, grid, lane, Console::error)
     }
 
     @PostInitialize
@@ -58,6 +59,8 @@ class Holograms : Listener {
     fun reline(name: String, change: (List<String>) -> List<String>?, done: (HologramStore.Relined) -> Unit) = store.reline(name, change, done)
 
     fun lines(name: String): List<String>? = store.lines(name)
+
+    fun refusal(line: String): HologramText.Refusal? = layout.refused(listOf(line))?.refusal
 
     fun move(name: String, location: Location, done: (HologramStore.Moved) -> Unit) =
         store.move(name, location.world!!.name, location.x, location.y + HEIGHT, location.z, done)
@@ -89,12 +92,12 @@ class Holograms : Listener {
     private fun watch(player: Player) {
         if (!supported()) return
         val user = PacketEvents.getAPI().playerManager.getUser(player) ?: return
-        val viewer = Viewer(grid, UserSender(user), RANGE, BUDGET, placeholders)
+        val viewer = Viewer(grid, UserSender(user), RANGE, BUDGET)
         viewers.put(player.uniqueId, viewer)?.close(false)
         var ticks = 0
         MCSchedulers.getEntityScheduler(player).scheduleAtFixedRate(Callable<TaskResponse<Unit>> {
             if (viewer.closed || !player.isOnline) return@Callable TaskResponse.success(Unit)
-            if (viewer.personalizing) personalize(player, viewer, ++ticks % REFRESH == 0)
+            personalize(player, viewer, ++ticks % REFRESH == 0)
             val location = player.location
             viewer.poll(location.world!!.name, location.x, location.y, location.z)
             TaskResponse.continueTask()
@@ -102,17 +105,17 @@ class Holograms : Listener {
     }
 
     private fun personalize(player: Player, viewer: Viewer, all: Boolean) {
-        val lines = ArrayList<Part>()
-        viewer.takeNeeded(lines)
-        if (all) viewer.personalParts(lines)
-        for (line in lines.distinct()) {
-            val base = line.look
+        val parts = ArrayList<Part>()
+        viewer.takeNeeded(parts)
+        if (all) viewer.personalParts(parts)
+        for (part in parts.distinct()) {
+            val base = part.look
             val template = base.template ?: continue
-            val values = PlaceholderText.names(template).map { PlaceholderBridge.value(player, it) }
+            val values = PlaceholderText.names(template).map { if (placeholders) PlaceholderBridge.value(player, it) else it }
             val key = values.joinToString("\u0000")
-            val mine = viewer.personalOf(line)
-            if (mine != null && mine.base === base && mine.key == key) continue
-            viewer.personalize(line, Viewer.Personal(base, key, Part.Look(PlaceholderText.fill(template, values), base.style, template)))
+            val mine = viewer.personalOf(part)?.takeIf { it.base === base }
+            if (mine != null && mine.key == key) continue
+            viewer.personalize(part, Viewer.Personal(base, key, layout.filled(base, values)))
         }
     }
 

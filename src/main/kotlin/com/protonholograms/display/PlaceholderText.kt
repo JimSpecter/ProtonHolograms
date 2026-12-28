@@ -44,9 +44,16 @@ object PlaceholderText {
 
     fun fill(lines: List<String>, values: List<String>): Component {
         val left = values.iterator()
-        val whole = HologramText.join(lines.map { line -> fill(line, names(line).associateWith { left.next().take(MAX_VALUE) }) })
+        val whole = HologramText.join(lines.map { line -> fill(line, names(line).associateWith { oneRow(left.next()) }) })
         return if (HologramText.tooBig(whole)) HologramText.parse(lines) else whole
     }
+
+    fun insert(written: String, values: List<String>): String {
+        val left = values.iterator()
+        return placeholder.replace(written) { if (left.hasNext()) oneRow(left.next()) else it.value }
+    }
+
+    private fun oneRow(value: String): String = value.take(MAX_VALUE).replace('\n', ' ')
 
     private fun fill(line: String, values: Map<String, String>): Component {
         if (values.isEmpty()) return HologramText.parse(line)

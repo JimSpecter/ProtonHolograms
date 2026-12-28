@@ -38,7 +38,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
                     HologramStore.Created.FILE_IN_THE_WAY -> "Hologram $name was not placed, because the holograms folder already has a file for that name. The console says what to do."
                     HologramStore.Created.BAD_NAME -> "Hologram names can use letters, numbers, dashes and underscores, up to 32 characters."
                     HologramStore.Created.RESERVED_NAME -> "$name is a name Windows keeps for itself, so the hologram file could not be saved on Windows servers. Pick another name."
-                    HologramStore.Created.BAD_TEXT -> "Hologram $name was not placed. ${why(HologramText.refusal(text))}"
+                    HologramStore.Created.BAD_TEXT -> "Hologram $name was not placed. ${why(holograms.refusal(text))}"
                 }
             )
         }
@@ -277,6 +277,7 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
             "Holograms cannot use ${HologramText.describe(refusal.tags)}. Nobody can click or hover a hologram, and ${if (one) "this tag" else "these tags"} can disconnect players on some game versions. Take ${if (one) "it" else "them"} out and try again."
         }
         is HologramText.Refusal.TooLong -> "The text is too long. One part of it is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES} in one part."
+        is HologramText.Refusal.Unusable -> "The game cannot use that, ${refusal.reason}."
         is HologramText.Refusal.Unreadable -> "The text cannot be read, ${refusal.reason}."
         HologramText.Refusal.TooDeep -> "The text has more than ${HologramText.MAX_DEPTH} tags inside each other, and that can disconnect players. Close some of them earlier."
         HologramText.Refusal.TooBig -> "The text is more than the game can receive at once. Make it shorter or use fewer colours."

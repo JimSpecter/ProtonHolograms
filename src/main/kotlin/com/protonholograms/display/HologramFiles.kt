@@ -10,6 +10,7 @@ import java.nio.file.StandardCopyOption
 
 class HologramFiles(
     private val folder: File,
+    private val layout: Layout,
     private val report: (String) -> Unit = Console::error,
 ) {
 
@@ -93,13 +94,14 @@ class HologramFiles(
     private fun read(file: File): Hologram {
         val data = file.reader(Charsets.UTF_8).use { yaml().load<Map<String, Any?>>(it) } ?: error("the file is empty")
         val lines = lines(data)
-        val refused = HologramText.refused(lines)
+        val refused = layout.refused(lines)
         if (refused != null) {
             val part = if (refused.line == null || lines.size == 1) "its text" else "its line ${refused.line}"
             when (val refusal = refused.refusal) {
                 is HologramText.Refusal.Unsupported -> error("$part uses ${HologramText.describe(refusal.tags)}, which holograms cannot use")
                 is HologramText.Refusal.TooLong -> error("one part of $part is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES}")
                 is HologramText.Refusal.Unreadable -> error("$part cannot be read, ${refusal.reason}")
+                is HologramText.Refusal.Unusable -> error("$part cannot be used, ${refusal.reason}")
                 HologramText.Refusal.TooDeep -> error("$part has more than ${HologramText.MAX_DEPTH} tags inside each other, which can disconnect players")
                 HologramText.Refusal.TooBig -> error("its text is more than the game can receive at once")
                 HologramText.Refusal.Blank -> error("its text is empty")

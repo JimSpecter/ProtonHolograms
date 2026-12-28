@@ -1,0 +1,80 @@
+package com.protonholograms.display
+
+class Layout(private val things: Things) {
+
+    class Piece(val kind: Part.Kind, val look: Part.Look)
+
+    private enum class Thing(val kind: Part.Kind) { ITEM(Part.Kind.ITEM), BLOCK(Part.Kind.BLOCK) }
+
+    private class Written(val thing: Thing, val value: String)
+
+    private class Rows(val thing: Written?, val lines: MutableList<String>)
+
+    fun refused(lines: List<String>): HologramText.Refused? {
+        val texts = ArrayList<Int>()
+        lines.forEachIndexed { at, line ->
+            val written = written(line)
+            if (written == null) {
+                texts += at
+            } else if (PlaceholderText.names(line).isEmpty()) {
+                try {
+                    read(written, written.value)
+                } catch (e: IllegalArgumentException) {
+                    return HologramText.Refused(at + 1, HologramText.Refusal.Unusable(e.message.orEmpty()))
+                }
+            }
+        }
+        val shows = texts.size < lines.size
+        if (texts.isEmpty() && shows) return null
+        val refused = HologramText.refused(texts.map(lines::get)) ?: return null
+        if (refused.refusal == HologramText.Refusal.Blank && shows) return null
+        return HologramText.Refused(refused.line?.let { texts[it - 1] + 1 }, refused.refusal)
+    }
+
+    fun pieces(lines: List<String>, style: Style): List<Piece> {
+        val rows = ArrayList<Rows>()
+        for (line in lines) {
+            val written = written(line)
+            val last = rows.lastOrNull()
+            if (written == null && last != null && last.thing == null) last.lines += line else rows += Rows(written, mutableListOf(line))
+        }
+        var base = 0f
+        return rows.asReversed().map { row ->
+            val content = content(row)
+            val template = row.lines.takeIf { PlaceholderText.names(it).isNotEmpty() }
+            val look = Part.Look(content, style, base, template)
+            base += content.height
+            Piece(row.thing?.thing?.kind ?: Part.Kind.TEXT, look)
+        }.asReversed()
+    }
+
+    fun filled(look: Part.Look, values: List<String>): Part.Look {
+        val template = look.template ?: return look
+        val written = written(template[0]) ?: return look.copy(content = Content.Text(PlaceholderText.fill(template, values)))
+        return try {
+            look.copy(content = read(written, PlaceholderText.insert(written.value, values)))
+        } catch (e: IllegalArgumentException) {
+            look
+        }
+    }
+
+    private fun content(row: Rows): Content {
+        val written = row.thing ?: return Content.Text(HologramText.parse(row.lines))
+        if (PlaceholderText.names(written.value).isEmpty()) return read(written, written.value)
+        return if (written.thing == Thing.BLOCK) things.noBlock else things.noItem
+    }
+
+    private fun read(written: Written, value: String): Content = when (written.thing) {
+        Thing.ITEM -> things.item(value)
+        Thing.BLOCK -> things.block(value)
+    }
+
+    private fun written(line: String): Written? {
+        val match = pattern.matchEntire(line) ?: return null
+        return Written(Thing.valueOf(match.groupValues[1].uppercase()), match.groupValues[2].trim())
+    }
+
+    private companion object {
+        val pattern = Regex("\\s*<(item|block):(.+)>\\s*", RegexOption.IGNORE_CASE)
+    }
+}

@@ -23,13 +23,10 @@ class Hologram(
     @Volatile
     var place = Part.Place(world, x, y, z, yaw)
 
+    var parts: List<Part> = emptyList()
+
     val world get() = place.world
     val x get() = place.x
     val y get() = place.y
     val z get() = place.z
-
-    val line by lazy {
-        val at = this.place
-        Part.Look.of(this.lines, this.style).let { Part(at.world, at.x, at.y, at.z, it.text, style = it.style, yaw = at.yaw, template = it.template) }
-    }
 }

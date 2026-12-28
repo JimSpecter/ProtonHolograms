@@ -5,6 +5,7 @@ import java.util.concurrent.Executor
 
 class HologramStore(
     private val files: HologramFiles,
+    private val layout: Layout,
     private val grid: Grid,
     private val lane: Executor,
     private val report: (String) -> Unit,
@@ -49,14 +50,14 @@ class HologramStore(
         found.unloadable.forEach { report(hidden(it)) }
         found.holograms.forEach {
             holograms[it.name.lowercase()] = it
-            grid.add(it.line)
+            show(it)
         }
     }
 
     fun create(name: String, world: String, x: Double, y: Double, z: Double, yaw: Float, text: String, done: (Created) -> Unit) {
         if (!HologramNames.valid(name)) return done(Created.BAD_NAME)
         if (HologramNames.reserved(name)) return done(Created.RESERVED_NAME)
-        if (HologramText.refusal(text) != null) return done(Created.BAD_TEXT)
+        if (layout.refused(listOf(text)) != null) return done(Created.BAD_TEXT)
         job {
             val key = name.lowercase()
             if (holograms.containsKey(key)) return@job done(Created.NAME_TAKEN)
@@ -73,7 +74,7 @@ class HologramStore(
                 return@job done(Created.NOT_SAVED)
             }
             holograms[key] = hologram
-            grid.add(hologram.line)
+            show(hologram)
             done(Created.PLACED)
         }
     }
@@ -88,7 +89,7 @@ class HologramStore(
                 return@job done(Deleted.NOT_DELETED)
             }
             holograms.remove(name.lowercase(), hologram)
-            grid.remove(hologram.line)
+            grid.change(hologram.world, emptyList(), hologram.parts)
             done(Deleted.DELETED)
         }
     }
@@ -99,7 +100,7 @@ class HologramStore(
             val now = hologram.lines
             val lines = change(now) ?: return@job done(Relined.NoSuchLine(now.size))
             if (lines == now) return@job done(Relined.Unchanged)
-            HologramText.refused(lines)?.let { return@job done(Relined.BadText(it.refusal)) }
+            layout.refused(lines)?.let { return@job done(Relined.BadText(it.refusal)) }
             try {
                 files.save(hologram, lines)
             } catch (e: Exception) {
@@ -107,8 +108,7 @@ class HologramStore(
                 return@job done(Relined.NotSaved)
             }
             hologram.lines = lines
-            hologram.line.look = Part.Look.of(lines, hologram.style)
-            grid.changed(hologram.line)
+            show(hologram)
             done(Relined.Changed(lines.size))
         }
     }
@@ -126,7 +126,7 @@ class HologramStore(
                 return@job done(Moved.NOT_SAVED)
             }
             hologram.place = place
-            grid.move(hologram.line, place)
+            grid.move(hologram.parts, place)
             done(Moved.MOVED)
         }
     }
@@ -146,12 +146,11 @@ class HologramStore(
             }
             if (style != hologram.style) {
                 hologram.style = style
-                hologram.line.look = hologram.line.look.restyled(style)
-                grid.changed(hologram.line)
+                show(hologram)
             }
             if (place !== now) {
                 hologram.place = place
-                grid.move(hologram.line, place)
+                grid.move(hologram.parts, place)
             }
             done(Restyled.CHANGED)
         }
@@ -178,28 +177,43 @@ class HologramStore(
             val diff = HologramDiff.of(HashMap(holograms), fresh, found.unloadable.map { it.name.lowercase() }.toSet())
             for (hologram in diff.removed) {
                 holograms.remove(hologram.name.lowercase(), hologram)
-                grid.remove(hologram.line)
+                grid.change(hologram.world, emptyList(), hologram.parts)
             }
             for ((hologram, file) in diff.renamed) hologram.name = file.name
             for ((hologram, file) in diff.retexted) {
                 hologram.lines = file.lines
                 hologram.style = file.style
-                hologram.line.look = Part.Look.of(file.lines, file.style)
-                grid.changed(hologram.line)
+                show(hologram)
             }
             for ((hologram, file) in diff.moved) {
                 hologram.place = file.place
-                grid.move(hologram.line, file.place)
+                grid.move(hologram.parts, file.place)
             }
             for (hologram in diff.added) {
                 holograms[hologram.name.lowercase()] = hologram
-                grid.add(hologram.line)
+                show(hologram)
             }
             done(Reloaded(true, diff.added.size, diff.removed.size, diff.retexted.size, diff.moved.size, diff.renamed.map { it.second.name }, diff.broken.map { it.name }))
         }
     }
 
     fun names(): List<String> = holograms.values.map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+
+    private fun show(hologram: Hologram) {
+        val left = hologram.parts.toMutableList()
+        val added = ArrayList<Part>()
+        hologram.parts = layout.pieces(hologram.lines, hologram.style).map { piece ->
+            val kept = left.firstOrNull { it.kind == piece.kind }
+            if (kept == null) {
+                Part(piece.kind, piece.look, hologram.place).also(added::add)
+            } else {
+                left.remove(kept)
+                if (kept.look != piece.look) kept.look = piece.look
+                kept
+            }
+        }
+        grid.change(hologram.world, added, left)
+    }
 
     private fun job(work: () -> Unit) = lane.execute {
         try {

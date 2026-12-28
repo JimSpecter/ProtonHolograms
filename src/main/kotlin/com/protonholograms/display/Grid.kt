@@ -14,43 +14,35 @@ class Grid {
 
     private val worlds = ConcurrentHashMap<String, Cells>()
 
-    fun add(part: Part) {
-        val place = part.place
-        val cells = worlds.computeIfAbsent(place.world) { Cells() }
+    fun change(world: String, added: List<Part>, removed: List<Part>) {
+        val cells = worlds.computeIfAbsent(world) { Cells() }
         synchronized(cells) {
-            cells.chunks.merge(keyOf(place), arrayOf(part)) { old, new -> old + new }
+            added.forEach { put(cells, it.place, it) }
+            removed.forEach {
+                drop(cells, it.place, it)
+                it.removed = true
+            }
             cells.version++
         }
     }
 
-    fun remove(part: Part) {
-        val place = part.place
-        val cells = worlds[place.world] ?: return
-        synchronized(cells) {
-            drop(cells, place, part)
-            part.removed = true
-            cells.version++
+    fun move(parts: List<Part>, to: Part.Place) {
+        val left = HashSet<Cells>()
+        for (part in parts) {
+            val from = part.place
+            val old = worlds[from.world]
+            if (old != null) {
+                synchronized(old) { drop(old, from, part) }
+                left += old
+            }
+            part.place = to
         }
-    }
-
-    fun move(part: Part, to: Part.Place) {
-        val from = part.place
-        val old = worlds[from.world]
-        if (old != null) synchronized(old) { drop(old, from, part) }
-        part.place = to
         val cells = worlds.computeIfAbsent(to.world) { Cells() }
         synchronized(cells) {
-            cells.chunks.merge(keyOf(to), arrayOf(part)) { before, added -> before + added }
+            parts.forEach { put(cells, to, it) }
             cells.version++
         }
-        if (old != null && old !== cells) synchronized(old) { old.version++ }
-    }
-
-    fun changed(part: Part) {
-        val cells = worlds[part.place.world] ?: return
-        synchronized(cells) {
-            cells.version++
-        }
+        for (old in left) if (old !== cells) synchronized(old) { old.version++ }
     }
 
     fun version(world: String): Int = worlds[world]?.version ?: 0
@@ -68,6 +60,10 @@ class Grid {
                 }
             }
         }
+    }
+
+    private fun put(cells: Cells, place: Part.Place, part: Part) {
+        cells.chunks.merge(keyOf(place), arrayOf(part)) { before, added -> before + added }
     }
 
     private fun drop(cells: Cells, place: Part.Place, part: Part) {

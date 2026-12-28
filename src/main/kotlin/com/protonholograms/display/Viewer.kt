@@ -4,7 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-class Viewer(private val grid: Grid, private val sender: Sender, private val range: Double, private val budget: Int, val personalizing: Boolean = false) {
+class Viewer(private val grid: Grid, private val sender: Sender, private val range: Double, private val budget: Int) {
 
     class Personal(val base: Part.Look, val key: String, val look: Part.Look)
 
@@ -135,9 +135,14 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
 
     fun lookFor(part: Part): Part.Look? {
         val base = part.look
-        if (!personalizing || base.template == null) return base
+        if (base.template == null) return base
         val mine = personal[part]
         if (mine != null && mine.base === base) return mine.look
+        if (mine != null && mine.base.template == base.template) {
+            val shifted = Personal(base, mine.key, base.copy(content = mine.look.content))
+            personal[part] = shifted
+            return shifted.look
+        }
         needed.add(part)
         return null
     }

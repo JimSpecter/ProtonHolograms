@@ -21,6 +21,7 @@ object HologramText {
         object TooDeep : Refusal
         object TooBig : Refusal
         class Unreadable(val reason: String) : Refusal
+        class Unusable(val reason: String) : Refusal
     }
 
     class Refused(val line: Int?, val refusal: Refusal)
