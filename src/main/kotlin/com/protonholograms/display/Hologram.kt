@@ -21,7 +21,7 @@ class Hologram(
     var style = style
 
     @Volatile
-    var place = TextLine.Place(world, x, y, z, yaw)
+    var place = Part.Place(world, x, y, z, yaw)
 
     val world get() = place.world
     val x get() = place.x
@@ -30,6 +30,6 @@ class Hologram(
 
     val line by lazy {
         val at = this.place
-        TextLine.Look.of(this.lines, this.style).let { TextLine(at.world, at.x, at.y, at.z, it.text, style = it.style, yaw = at.yaw, template = it.template) }
+        Part.Look.of(this.lines, this.style).let { Part(at.world, at.x, at.y, at.z, it.text, style = it.style, yaw = at.yaw, template = it.template) }
     }
 }

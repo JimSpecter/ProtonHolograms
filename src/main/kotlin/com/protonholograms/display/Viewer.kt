@@ -6,26 +6,26 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class Viewer(private val grid: Grid, private val sender: Sender, private val range: Double, private val budget: Int, val personalizing: Boolean = false) {
 
-    class Personal(val base: TextLine.Look, val key: String, val look: TextLine.Look)
+    class Personal(val base: Part.Look, val key: String, val look: Part.Look)
 
     interface Sender {
         fun ready(): Boolean
-        fun spawn(line: TextLine, look: TextLine.Look, place: TextLine.Place)
-        fun update(line: TextLine, look: TextLine.Look)
-        fun teleport(line: TextLine, place: TextLine.Place)
+        fun spawn(part: Part, look: Part.Look, place: Part.Place)
+        fun update(part: Part, look: Part.Look)
+        fun teleport(part: Part, place: Part.Place)
         fun destroy(ids: IntArray)
         fun flush()
         fun later(task: Runnable)
     }
 
-    private class Sent(val look: TextLine.Look, val place: TextLine.Place)
+    private class Sent(val look: Part.Look, val place: Part.Place)
 
-    private val shown = HashMap<TextLine, Sent>()
-    private val personal = ConcurrentHashMap<TextLine, Personal>()
-    private val needed = ConcurrentHashMap.newKeySet<TextLine>()
-    private val leaving = ArrayList<TextLine>()
-    private val stale = ArrayList<TextLine>()
-    private val near = ArrayList<TextLine>()
+    private val shown = HashMap<Part, Sent>()
+    private val personal = ConcurrentHashMap<Part, Personal>()
+    private val needed = ConcurrentHashMap.newKeySet<Part>()
+    private val leaving = ArrayList<Part>()
+    private val stale = ArrayList<Part>()
+    private val near = ArrayList<Part>()
     private val busy = AtomicBoolean()
     private val resets = AtomicInteger()
     private var shownWorld: String? = null
@@ -91,12 +91,12 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         personal.keys.removeIf { it.removed || it.place.world != world || it.distanceSquared(x, y, z) > keep }
         val iterator = shown.entries.iterator()
         while (iterator.hasNext()) {
-            val (line, sent) = iterator.next()
-            if (line.removed || line.place.world != world || line.distanceSquared(x, y, z) > keep) {
-                leaving.add(line)
+            val (part, sent) = iterator.next()
+            if (part.removed || part.place.world != world || part.distanceSquared(x, y, z) > keep) {
+                leaving.add(part)
                 iterator.remove()
-            } else if ((lookFor(line) ?: sent.look) !== sent.look || line.place !== sent.place) {
-                stale.add(line)
+            } else if ((lookFor(part) ?: sent.look) !== sent.look || part.place !== sent.place) {
+                stale.add(part)
             }
         }
         val destroyed = leaving.isNotEmpty()
@@ -107,13 +107,13 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         stale.sortBy { it.distanceSquared(x, y, z) }
         val updated = minOf(budget, stale.size)
         for (i in 0 until updated) {
-            val line = stale[i]
-            val sent = shown.getValue(line)
-            val look = lookFor(line) ?: sent.look
-            val place = line.place
-            if (look !== sent.look) sender.update(line, look)
-            if (place !== sent.place) sender.teleport(line, place)
-            shown[line] = Sent(look, place)
+            val part = stale[i]
+            val sent = shown.getValue(part)
+            val look = lookFor(part) ?: sent.look
+            val place = part.place
+            if (look !== sent.look) sender.update(part, look)
+            if (place !== sent.place) sender.teleport(part, place)
+            shown[part] = Sent(look, place)
         }
         val updatesLeft = stale.size > updated
         stale.clear()
@@ -122,34 +122,34 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         near.sortBy { it.distanceSquared(x, y, z) }
         val spawned = minOf(budget - updated, near.size)
         for (i in 0 until spawned) {
-            val line = near[i]
-            val look = lookFor(line) ?: continue
-            val place = line.place
-            sender.spawn(line, look, place)
-            shown[line] = Sent(look, place)
+            val part = near[i]
+            val look = lookFor(part) ?: continue
+            val place = part.place
+            sender.spawn(part, look, place)
+            shown[part] = Sent(look, place)
         }
         if (updatesLeft || near.size > spawned) waiting = true
         near.clear()
         if (destroyed || updated > 0 || spawned > 0) sender.flush()
     }
 
-    fun lookFor(line: TextLine): TextLine.Look? {
-        val base = line.look
+    fun lookFor(part: Part): Part.Look? {
+        val base = part.look
         if (!personalizing || base.template == null) return base
-        val mine = personal[line]
+        val mine = personal[part]
         if (mine != null && mine.base === base) return mine.look
-        needed.add(line)
+        needed.add(part)
         return null
     }
 
-    fun personalOf(line: TextLine): Personal? = personal[line]
+    fun personalOf(part: Part): Personal? = personal[part]
 
-    fun personalize(line: TextLine, mine: Personal) {
-        personal[line] = mine
+    fun personalize(part: Part, mine: Personal) {
+        personal[part] = mine
         waiting = true
     }
 
-    fun takeNeeded(into: MutableList<TextLine>) {
+    fun takeNeeded(into: MutableList<Part>) {
         val iterator = needed.iterator()
         while (iterator.hasNext()) {
             into.add(iterator.next())
@@ -157,7 +157,7 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         }
     }
 
-    fun personalLines(into: MutableList<TextLine>) {
+    fun personalParts(into: MutableList<Part>) {
         into.addAll(personal.keys)
     }
 

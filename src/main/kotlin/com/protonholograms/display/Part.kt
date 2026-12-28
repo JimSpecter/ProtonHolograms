@@ -14,7 +14,7 @@ import net.kyori.adventure.text.Component
 import java.util.Optional
 import java.util.UUID
 
-class TextLine(
+class Part(
     world: String,
     x: Double,
     y: Double,
@@ -29,7 +29,7 @@ class TextLine(
     val entityId by lazy { entityId ?: SpigotReflectionUtil.generateEntityId() }
 
     class Look(val text: Component, val style: Style = Style(), val template: List<String>? = null) {
-        val size = TextSize.of(text).scaled(style.size)
+        val size = PartSize.of(text).scaled(style.size)
 
         fun restyled(style: Style) = Look(text, style, template)
 
@@ -78,7 +78,7 @@ class TextLine(
         val style = look.style
         return listOf(
             EntityData(indices.text, EntityDataTypes.ADV_COMPONENT, look.text),
-            EntityData(indices.lineWidth, EntityDataTypes.INT, TextSize.NEVER_WRAP),
+            EntityData(indices.lineWidth, EntityDataTypes.INT, PartSize.NEVER_WRAP),
             EntityData(indices.billboard, EntityDataTypes.BYTE, style.facing.id),
             EntityData(indices.width, EntityDataTypes.FLOAT, look.size.width),
             EntityData(indices.height, EntityDataTypes.FLOAT, look.size.height),

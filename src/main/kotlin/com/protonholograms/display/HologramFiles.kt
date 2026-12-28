@@ -61,7 +61,7 @@ class HologramFiles(
         return Found(loaded, unloadable, null)
     }
 
-    fun save(hologram: Hologram, lines: List<String> = hologram.lines, place: TextLine.Place = hologram.place, style: Style = hologram.style) {
+    fun save(hologram: Hologram, lines: List<String> = hologram.lines, place: Part.Place = hologram.place, style: Style = hologram.style) {
         folder.mkdirs()
         val data = linkedMapOf<String, Any>(
             "world" to place.world,

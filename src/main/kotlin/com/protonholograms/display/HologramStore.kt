@@ -107,7 +107,7 @@ class HologramStore(
                 return@job done(Relined.NotSaved)
             }
             hologram.lines = lines
-            hologram.line.look = TextLine.Look.of(lines, hologram.style)
+            hologram.line.look = Part.Look.of(lines, hologram.style)
             grid.changed(hologram.line)
             done(Relined.Changed(lines.size))
         }
@@ -118,7 +118,7 @@ class HologramStore(
     fun move(name: String, world: String, x: Double, y: Double, z: Double, done: (Moved) -> Unit) {
         job {
             val hologram = holograms[name.lowercase()] ?: return@job done(Moved.NOT_FOUND)
-            val place = TextLine.Place(world, x, y, z, hologram.place.yaw)
+            val place = Part.Place(world, x, y, z, hologram.place.yaw)
             try {
                 files.save(hologram, hologram.lines, place)
             } catch (e: Exception) {
@@ -136,7 +136,7 @@ class HologramStore(
             val hologram = holograms[name.lowercase()] ?: return@job done(Restyled.NOT_FOUND)
             val style = change(hologram.style)
             val now = hologram.place
-            val place = if (yaw != null && yaw != now.yaw) TextLine.Place(now.world, now.x, now.y, now.z, yaw) else now
+            val place = if (yaw != null && yaw != now.yaw) Part.Place(now.world, now.x, now.y, now.z, yaw) else now
             if (style == hologram.style && place === now) return@job done(Restyled.UNCHANGED)
             try {
                 files.save(hologram, hologram.lines, place, style)
@@ -184,7 +184,7 @@ class HologramStore(
             for ((hologram, file) in diff.retexted) {
                 hologram.lines = file.lines
                 hologram.style = file.style
-                hologram.line.look = TextLine.Look.of(file.lines, file.style)
+                hologram.line.look = Part.Look.of(file.lines, file.style)
                 grid.changed(hologram.line)
             }
             for ((hologram, file) in diff.moved) {

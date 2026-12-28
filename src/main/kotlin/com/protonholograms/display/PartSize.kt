@@ -4,9 +4,9 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.TranslatableComponent
 
-class TextSize(val width: Float, val height: Float) {
+class PartSize(val width: Float, val height: Float) {
 
-    fun scaled(by: Float): TextSize = if (by == 1f) this else TextSize(width * by, height * by)
+    fun scaled(by: Float): PartSize = if (by == 1f) this else PartSize(width * by, height * by)
 
     companion object {
         const val NEVER_WRAP = 1_000_000
@@ -14,15 +14,15 @@ class TextSize(val width: Float, val height: Float) {
         private const val LINE_HEIGHT = 10
         private const val GLYPH = 10
         private const val UNKNOWN = 48
-        private val NONE = TextSize(0f, 0f)
+        private val NONE = PartSize(0f, 0f)
 
-        fun of(text: Component): TextSize {
+        fun of(text: Component): PartSize {
             val plain = StringBuilder()
             if (!collect(text, plain)) return NONE
             val lines = plain.split('\n')
             val textWidth = (lines.maxOf { it.length } * GLYPH + 2) * PIXEL
             val textHeight = (lines.size * LINE_HEIGHT + 1) * PIXEL
-            return TextSize(textWidth + 2 * textHeight, textHeight)
+            return PartSize(textWidth + 2 * textHeight, textHeight)
         }
 
         private fun collect(component: Component, into: StringBuilder): Boolean {

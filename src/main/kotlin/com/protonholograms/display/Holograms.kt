@@ -102,9 +102,9 @@ class Holograms : Listener {
     }
 
     private fun personalize(player: Player, viewer: Viewer, all: Boolean) {
-        val lines = ArrayList<TextLine>()
+        val lines = ArrayList<Part>()
         viewer.takeNeeded(lines)
-        if (all) viewer.personalLines(lines)
+        if (all) viewer.personalParts(lines)
         for (line in lines.distinct()) {
             val base = line.look
             val template = base.template ?: continue
@@ -112,7 +112,7 @@ class Holograms : Listener {
             val key = values.joinToString("\u0000")
             val mine = viewer.personalOf(line)
             if (mine != null && mine.base === base && mine.key == key) continue
-            viewer.personalize(line, Viewer.Personal(base, key, TextLine.Look(PlaceholderText.fill(template, values), base.style, template)))
+            viewer.personalize(line, Viewer.Personal(base, key, Part.Look(PlaceholderText.fill(template, values), base.style, template)))
         }
     }
 
