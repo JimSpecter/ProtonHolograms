@@ -24,7 +24,7 @@ object HologramText {
         class Unusable(val reason: String) : Refusal
     }
 
-    class Refused(val line: Int?, val refusal: Refusal)
+    class Refused(val line: Int?, val refusal: Refusal, val page: Int = 1)
 
     const val MAX_PART_BYTES = 65535
     const val MAX_DEPTH = 200

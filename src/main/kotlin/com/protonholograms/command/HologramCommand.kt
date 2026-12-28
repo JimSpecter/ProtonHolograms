@@ -4,6 +4,7 @@ import com.protonholograms.display.HologramLines
 import com.protonholograms.display.HologramStore
 import com.protonholograms.display.HologramText
 import com.protonholograms.display.Holograms
+import com.protonholograms.display.Pages
 import com.protonholograms.display.Style
 import io.fairyproject.bukkit.command.event.BukkitCommandContext
 import io.fairyproject.command.BaseCommand
@@ -60,60 +61,100 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
 
     @Command(value = ["edit"], permissionNode = "protonholograms.admin.edit")
     fun edit(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg("text") firstWord: String) {
-        if (!holograms.supported()) {
-            context.sender.sendMessage("This server version cannot show floating text yet.")
-            return
-        }
         val text = typed(context, 1)
-        reline(context, name, { if (it.size == 1) listOf(text) else null }, "Put the text after the name.", { "Hologram $name now shows the new text." }) {
-            "Hologram $name has $it lines, so say which one to change with /ph setline $name <line> <text>. See them with /ph lines $name."
+        reline(context, name, { if (it.size == 1) listOf(text) else null }, "Put the text after the name.", { where, _ -> "$where now shows the new text." }) { where, lines ->
+            "$where has $lines lines, so say which one to change with /ph setline $name <line> <text>. See them with /ph lines $name."
         }
     }
 
     @Command(value = ["addline"], permissionNode = "protonholograms.admin.edit")
     fun addLine(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg(value = "text", defaultValue = " ") firstWord: String) {
         val text = typed(context, 1)
-        reline(context, name, { HologramLines.add(it, text) }, null, { "Hologram $name now has ${counted(it)}." }) { "" }
+        reline(context, name, { HologramLines.add(it, text) }, null, { where, lines -> "$where now has ${counted(lines, "line")}." }) { where, _ -> where }
     }
 
     @Command(value = ["setline"], permissionNode = "protonholograms.admin.edit")
     fun setLine(context: BukkitCommandContext, @Arg("name") name: String, @Arg("line") line: Int, @Wildcard @Arg(value = "text", defaultValue = " ") firstWord: String) {
         val text = typed(context, 2)
-        reline(context, name, { HologramLines.set(it, line, text) }, null, { "Line $line of hologram $name now shows the new text." }) { noLine(name, it, it) }
+        reline(context, name, { HologramLines.set(it, line, text) }, null, { where, _ -> "$where now shows the new text on line $line." }) { where, lines -> wrong(where, "line", lines, lines) }
     }
 
     @Command(value = ["insertline"], permissionNode = "protonholograms.admin.edit")
     fun insertLine(context: BukkitCommandContext, @Arg("name") name: String, @Arg("line") line: Int, @Wildcard @Arg(value = "text", defaultValue = " ") firstWord: String) {
         val text = typed(context, 2)
-        reline(context, name, { HologramLines.insert(it, line, text) }, null, { "The new text is line $line of hologram $name, which now has ${counted(it)}." }) { noLine(name, it, it + 1) }
+        reline(context, name, { HologramLines.insert(it, line, text) }, null, { where, lines -> "$where has the new text on line $line and now has ${counted(lines, "line")}." }) { where, lines -> wrong(where, "line", lines, lines + 1) }
     }
 
     @Command(value = ["removeline"], permissionNode = "protonholograms.admin.edit")
     fun removeLine(context: BukkitCommandContext, @Arg("name") name: String, @Arg("line") line: Int) {
-        reline(context, name, { HologramLines.remove(it, line) }, null, { "Removed line $line of hologram $name, which now has ${counted(it)}." }) { noLine(name, it, it) }
+        reline(context, name, { HologramLines.remove(it, line) }, null, { where, lines -> "$where lost line $line and now has ${counted(lines, "line")}." }) { where, lines -> wrong(where, "line", lines, lines) }
     }
 
     @Command(value = ["moveline"], permissionNode = "protonholograms.admin.edit")
     fun moveLine(context: BukkitCommandContext, @Arg("name") name: String, @Arg("from") from: Int, @Arg("to") to: Int) {
-        reline(context, name, { HologramLines.move(it, from, to) }, null, { "Line $from of hologram $name is now line $to." }) { noLine(name, it, it) }
+        reline(context, name, { HologramLines.move(it, from, to) }, null, { where, _ -> "$where now has its line $from as line $to." }) { where, lines -> wrong(where, "line", lines, lines) }
+    }
+
+    @Command(value = ["addpage"], permissionNode = "protonholograms.admin.edit")
+    fun addPage(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg("text") firstWord: String) {
+        val text = typed(context, 1)
+        repage(context, name, { it.add(listOf(text)) }, "Put the first line of the page after the name.") { "Hologram $name now has ${counted(it, "page")}. Add lines to the new one with /ph addline $name:$it <text>." }
+    }
+
+    @Command(value = ["removepage"], permissionNode = "protonholograms.admin.edit")
+    fun removePage(context: BukkitCommandContext, @Arg("name") name: String, @Arg("page") page: Int) {
+        repage(context, name, { it.remove(page) }, null) { "Hologram $name lost page $page and now has ${counted(it, "page")}." }
+    }
+
+    @Command(value = ["movepage"], permissionNode = "protonholograms.admin.edit")
+    fun movePage(context: BukkitCommandContext, @Arg("name") name: String, @Arg("from") from: Int, @Arg("to") to: Int) {
+        repage(context, name, { it.move(from, to) }, null) { "Hologram $name now has its page $from as page $to." }
+    }
+
+    @Command(value = ["turn"], permissionNode = "protonholograms.admin.edit")
+    fun turn(context: BukkitCommandContext, @Arg("name") name: String, @Arg("turn") word: String) {
+        val seconds = if (word.equals("click", ignoreCase = true)) 0 else word.toIntOrNull()?.takeIf { it in 1..Pages.MOST_SECONDS }
+        if (seconds == null) {
+            context.sender.sendMessage("Pages turn with click, or by themselves after a number of seconds from 1 to ${Pages.MOST_SECONDS}.")
+            return
+        }
+        repage(context, name, { it.copy(seconds = seconds) }, null) { if (seconds == 0) "Hologram $name now turns its pages when a player clicks it." else "Hologram $name now turns its pages every ${counted(seconds, "second")}." }
     }
 
     @Command(value = ["lines"], permissionNode = "protonholograms.admin.edit")
-    fun lines(context: BukkitCommandContext, @Arg("name") name: String, @Arg(value = "page", defaultValue = "1") page: Int) {
+    fun lines(context: BukkitCommandContext, @Arg("name") name: String, @Arg(value = "part", defaultValue = "1") part: Int) {
         val sender = context.sender
-        val lines = holograms.lines(name)
-        if (lines == null) {
+        val target = Target.of(name)
+        val pages = holograms.pages(target.name)
+        val lines = pages?.all?.getOrNull(target.page - 1)
+        if (pages == null) {
             sender.sendMessage("There is no hologram named $name.")
             return
         }
-        val pages = (lines.size + PAGE - 1) / PAGE
-        val shown = page.coerceIn(1, pages)
-        sender.sendMessage("Hologram $name has ${counted(lines.size)}.")
+        if (lines == null) {
+            sender.sendMessage(wrong("Hologram ${target.name}", "page", pages.size, pages.size))
+            return
+        }
+        val parts = (lines.size + PAGE - 1) / PAGE
+        val shown = part.coerceIn(1, parts)
+        sender.sendMessage("${if (pages.size > 1) "Page ${target.page} of ${pages.size} of hologram ${target.name}" else target.where} has ${counted(lines.size, "line")}.")
         for (at in (shown - 1) * PAGE until minOf(shown * PAGE, lines.size)) {
             val line = lines[at]
             sender.sendMessage("${at + 1}. ${if (line.isBlank()) "(empty)" else if (line.length > PREVIEW) line.take(PREVIEW) + "..." else line}")
         }
-        if (shown < pages) sender.sendMessage("Page $shown of $pages. Next page: /ph lines $name ${shown + 1}")
+        if (shown < parts) sender.sendMessage("More lines with /ph lines $name ${shown + 1}")
+        if (target.page < pages.size) sender.sendMessage("Next page with /ph lines ${target.name}:${target.page + 1}")
+    }
+
+    private class Target(val name: String, val page: Int, val where: String) {
+
+        companion object {
+            fun of(typed: String): Target {
+                val page = typed.substringAfterLast(':', "").toIntOrNull()
+                val name = typed.substringBeforeLast(':')
+                return if (page == null) Target(typed, 1, "Hologram $typed") else Target(name, page, "Page $page of hologram $name")
+            }
+        }
     }
 
     private fun reline(
@@ -121,36 +162,55 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         name: String,
         change: (List<String>) -> List<String>?,
         emptyHint: String?,
-        changed: (Int) -> String,
-        noSuchLine: (Int) -> String,
+        changed: (String, Int) -> String,
+        noSuchLine: (String, Int) -> String,
     ) {
-        if (!holograms.supported()) {
-            context.sender.sendMessage("This server version cannot show floating text yet.")
-            return
-        }
+        val target = Target.of(name)
+        if (supported(context)) holograms.reline(target.name, target.page, change, answer(context, target, emptyHint, changed, noSuchLine))
+    }
+
+    private fun repage(context: BukkitCommandContext, name: String, change: (Pages) -> Pages?, emptyHint: String?, changed: (Int) -> String) {
+        val target = Target(name, 1, "Hologram $name")
+        if (supported(context)) holograms.repage(name, change, answer(context, target, emptyHint, { _, pages -> changed(pages) }, { where, _ -> where }))
+    }
+
+    private fun supported(context: BukkitCommandContext): Boolean {
+        if (!holograms.supported()) context.sender.sendMessage("This server version cannot show floating text yet.")
+        return holograms.supported()
+    }
+
+    private fun answer(
+        context: BukkitCommandContext,
+        target: Target,
+        emptyHint: String?,
+        changed: (String, Int) -> String,
+        noSuchLine: (String, Int) -> String,
+    ): (HologramStore.Relined) -> Unit {
         val sender = context.sender
-        holograms.reline(name, change) { result ->
+        val where = target.where
+        return { result ->
             sender.sendMessage(
                 when (result) {
-                    is HologramStore.Relined.Changed -> changed(result.lines)
-                    HologramStore.Relined.Unchanged -> "Hologram $name already looks like that."
-                    HologramStore.Relined.NotFound -> "There is no hologram named $name."
-                    HologramStore.Relined.NotSaved -> "Hologram $name could not be saved, so it keeps its old text. The console has the reason."
-                    is HologramStore.Relined.NoSuchLine -> noSuchLine(result.lines)
+                    is HologramStore.Relined.Changed -> changed(where, result.count)
+                    HologramStore.Relined.Unchanged -> "$where already looks like that."
+                    HologramStore.Relined.NotFound -> "There is no hologram named ${target.name}."
+                    HologramStore.Relined.NotSaved -> "$where could not be saved, so it keeps its old text. The console has the reason."
+                    is HologramStore.Relined.NoSuchPage -> wrong("Hologram ${target.name}", "page", result.pages, result.pages)
+                    is HologramStore.Relined.NoSuchLine -> noSuchLine(where, result.lines)
                     is HologramStore.Relined.BadText -> when {
-                        result.refusal != HologramText.Refusal.Blank -> "Hologram $name keeps its old text. ${why(result.refusal)}"
-                        emptyHint != null -> "Hologram $name keeps its old text. The text is empty. $emptyHint"
-                        else -> "Hologram $name keeps its old text, because it would have nothing left to show. Use /ph delete $name to remove it."
+                        result.refusal != HologramText.Refusal.Blank -> "$where keeps its old text. ${why(result.refusal)}"
+                        emptyHint != null -> "$where keeps its old text. The text is empty. $emptyHint"
+                        else -> "$where keeps its old text, because it would have nothing left to show. Use /ph delete ${target.name} to remove the whole hologram."
                     }
                 }
             )
         }
     }
 
-    private fun counted(lines: Int): String = if (lines == 1) "1 line" else "$lines lines"
+    private fun counted(count: Int, what: String): String = if (count == 1) "1 $what" else "$count ${what}s"
 
-    private fun noLine(name: String, lines: Int, last: Int): String =
-        "Hologram $name has ${counted(lines)}, so the line is ${if (last == 1) "1" else "a number from 1 to $last"}."
+    private fun wrong(where: String, what: String, count: Int, last: Int): String =
+        "$where has ${counted(count, what)}, so the $what is ${if (last == 1) "1" else "a number from 1 to $last"}."
 
     @Command(value = ["move"], permissionNode = "protonholograms.admin.move")
     fun move(context: BukkitCommandContext, @Arg("name") name: String) {

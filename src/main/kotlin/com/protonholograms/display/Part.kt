@@ -14,7 +14,7 @@ import io.github.retrooper.packetevents.util.SpigotReflectionUtil
 import java.util.Optional
 import java.util.UUID
 
-class Part(val kind: Kind, look: Look, place: Place, entityId: Int? = null) {
+class Part(val kind: Kind, look: Look, place: Place, entityId: Int? = null, val board: Board? = null, val page: Int = 0) {
 
     enum class Kind { TEXT, ITEM, BLOCK }
 

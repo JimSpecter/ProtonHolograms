@@ -24,7 +24,7 @@ class HologramDiff(
                     file == null -> removed += now
                     else -> {
                         if (file.name != now.name) renamed += now to file
-                        if (file.lines != now.lines || file.style != now.style) retexted += now to file
+                        if (file.pages != now.pages || file.style != now.style) retexted += now to file
                         val a = now.place
                         val b = file.place
                         if (a.world != b.world || a.x != b.x || a.y != b.y || a.z != b.z || a.yaw != b.yaw) moved += now to file

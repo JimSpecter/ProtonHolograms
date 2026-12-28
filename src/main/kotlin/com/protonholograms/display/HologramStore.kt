@@ -16,11 +16,12 @@ class HologramStore(
     enum class Deleted { DELETED, NOT_FOUND, NOT_DELETED }
 
     sealed interface Relined {
-        class Changed(val lines: Int) : Relined
+        class Changed(val count: Int) : Relined
         object Unchanged : Relined
         object NotFound : Relined
         object NotSaved : Relined
         class NoSuchLine(val lines: Int) : Relined
+        class NoSuchPage(val pages: Int) : Relined
         class BadText(val refusal: HologramText.Refusal) : Relined
     }
 
@@ -66,7 +67,7 @@ class HologramStore(
                 report("ProtonHolograms did not create the hologram $name, because holograms/$inTheWay is already in the folder but not loaded. Reload to load it, or fix or remove it if it is broken.")
                 return@job done(Created.FILE_IN_THE_WAY)
             }
-            val hologram = Hologram(name, world, x, y, z, listOf(text), Style(), yaw)
+            val hologram = Hologram(name, world, x, y, z, Pages(listOf(listOf(text))), Style(), yaw)
             try {
                 files.save(hologram)
             } catch (e: Exception) {
@@ -94,33 +95,46 @@ class HologramStore(
         }
     }
 
-    fun reline(name: String, change: (List<String>) -> List<String>?, done: (Relined) -> Unit) {
+    fun reline(name: String, page: Int, change: (List<String>) -> List<String>?, done: (Relined) -> Unit) {
         job {
-            val hologram = holograms[name.lowercase()] ?: return@job done(Relined.NotFound)
-            val now = hologram.lines
+            val pages = holograms[name.lowercase()]?.pages ?: return@job done(Relined.NotFound)
+            val now = pages.all.getOrNull(page - 1) ?: return@job done(Relined.NoSuchPage(pages.size))
             val lines = change(now) ?: return@job done(Relined.NoSuchLine(now.size))
-            if (lines == now) return@job done(Relined.Unchanged)
-            layout.refused(lines)?.let { return@job done(Relined.BadText(it.refusal)) }
-            try {
-                files.save(hologram, lines)
-            } catch (e: Exception) {
-                report("ProtonHolograms could not save the new text of the hologram ${hologram.name} because ${e.message}. It keeps its old text.")
-                return@job done(Relined.NotSaved)
-            }
-            hologram.lines = lines
-            show(hologram)
-            done(Relined.Changed(lines.size))
+            repage(name, pages.change(page, lines), lines.size, done)
         }
     }
 
-    fun lines(name: String): List<String>? = holograms[name.lowercase()]?.lines
+    fun repage(name: String, change: (Pages) -> Pages?, done: (Relined) -> Unit) {
+        job {
+            val now = holograms[name.lowercase()]?.pages ?: return@job done(Relined.NotFound)
+            val pages = change(now) ?: return@job done(Relined.NoSuchPage(now.size))
+            repage(name, pages, pages.size, done)
+        }
+    }
+
+    private fun repage(name: String, pages: Pages, count: Int, done: (Relined) -> Unit) {
+        val hologram = holograms.getValue(name.lowercase())
+        if (pages == hologram.pages) return done(Relined.Unchanged)
+        layout.refused(pages)?.let { return done(Relined.BadText(it.refusal)) }
+        try {
+            files.save(hologram, pages)
+        } catch (e: Exception) {
+            report("ProtonHolograms could not save the new text of the hologram ${hologram.name} because ${e.message}. It keeps its old text.")
+            return done(Relined.NotSaved)
+        }
+        hologram.pages = pages
+        show(hologram)
+        done(Relined.Changed(count))
+    }
+
+    fun pages(name: String): Pages? = holograms[name.lowercase()]?.pages
 
     fun move(name: String, world: String, x: Double, y: Double, z: Double, done: (Moved) -> Unit) {
         job {
             val hologram = holograms[name.lowercase()] ?: return@job done(Moved.NOT_FOUND)
             val place = Part.Place(world, x, y, z, hologram.place.yaw)
             try {
-                files.save(hologram, hologram.lines, place)
+                files.save(hologram, hologram.pages, place)
             } catch (e: Exception) {
                 report("ProtonHolograms could not save the new place of the hologram ${hologram.name} because ${e.message}. It stays where it was.")
                 return@job done(Moved.NOT_SAVED)
@@ -139,7 +153,7 @@ class HologramStore(
             val place = if (yaw != null && yaw != now.yaw) Part.Place(now.world, now.x, now.y, now.z, yaw) else now
             if (style == hologram.style && place === now) return@job done(Restyled.UNCHANGED)
             try {
-                files.save(hologram, hologram.lines, place, style)
+                files.save(hologram, hologram.pages, place, style)
             } catch (e: Exception) {
                 report("ProtonHolograms could not save the new look of the hologram ${hologram.name} because ${e.message}. It keeps its old look.")
                 return@job done(Restyled.NOT_SAVED)
@@ -181,7 +195,7 @@ class HologramStore(
             }
             for ((hologram, file) in diff.renamed) hologram.name = file.name
             for ((hologram, file) in diff.retexted) {
-                hologram.lines = file.lines
+                hologram.pages = file.pages
                 hologram.style = file.style
                 show(hologram)
             }
@@ -202,14 +216,18 @@ class HologramStore(
     private fun show(hologram: Hologram) {
         val left = hologram.parts.toMutableList()
         val added = ArrayList<Part>()
-        hologram.parts = layout.pieces(hologram.lines, hologram.style).map { piece ->
-            val kept = left.firstOrNull { it.kind == piece.kind }
-            if (kept == null) {
-                Part(piece.kind, piece.look, hologram.place).also(added::add)
-            } else {
-                left.remove(kept)
-                if (kept.look != piece.look) kept.look = piece.look
-                kept
+        val pages = hologram.pages
+        hologram.board.turning = Board.Turning(pages.size, pages.seconds)
+        hologram.parts = pages.all.indices.flatMap { page ->
+            layout.pieces(pages, page, hologram.style).map { piece ->
+                val kept = left.firstOrNull { it.page == page && it.kind == piece.kind }
+                if (kept == null) {
+                    Part(piece.kind, piece.look, hologram.place, board = hologram.board, page = page).also(added::add)
+                } else {
+                    left.remove(kept)
+                    if (kept.look != piece.look) kept.look = piece.look
+                    kept
+                }
             }
         }
         grid.change(hologram.world, added, left)

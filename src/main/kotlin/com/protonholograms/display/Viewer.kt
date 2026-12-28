@@ -4,7 +4,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-class Viewer(private val grid: Grid, private val sender: Sender, private val range: Double, private val budget: Int) {
+class Viewer(
+    private val grid: Grid,
+    private val sender: Sender,
+    private val range: Double,
+    private val budget: Int,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
 
     class Personal(val base: Part.Look, val key: String, val look: Part.Look)
 
@@ -23,6 +29,8 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
     private val shown = HashMap<Part, Sent>()
     private val personal = ConcurrentHashMap<Part, Personal>()
     private val needed = ConcurrentHashMap.newKeySet<Part>()
+    private val turned = ConcurrentHashMap<Board, Int>()
+    private val showing = HashMap<Board, Int>()
     private val leaving = ArrayList<Part>()
     private val stale = ArrayList<Part>()
     private val near = ArrayList<Part>()
@@ -30,9 +38,13 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
     private val resets = AtomicInteger()
     private var shownWorld: String? = null
     private var configuring = false
+    private var now = 0L
 
     @Volatile
     private var waiting = false
+
+    @Volatile
+    private var nextTurn = Long.MAX_VALUE
 
     @Volatile
     var closed = false
@@ -53,7 +65,7 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         val dy = y - polledY
         val dz = z - polledZ
         val moved = world != polledWorld || dx * dx + dy * dy + dz * dz >= MOVE
-        if (!moved && version == polledVersion && stamp == polledResets && !waiting) return
+        if (!moved && version == polledVersion && stamp == polledResets && !waiting && clock() < nextTurn) return
         polledWorld = world
         polledX = x
         polledY = y
@@ -82,17 +94,26 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
             return
         }
         waiting = false
+        now = clock()
         if (world != shownWorld) {
             leaving.addAll(shown.keys)
             shown.clear()
+            forgetPages()
             shownWorld = world
         }
         val keep = (range + MARGIN) * (range + MARGIN)
-        personal.keys.removeIf { it.removed || it.place.world != world || it.distanceSquared(x, y, z) > keep }
+        grid.near(world, x, y, z, range, near)
+        choosePages()
+        personal.keys.removeIf { it.removed || it.place.world != world || it.distanceSquared(x, y, z) > keep || hidden(it) && it.page != wanted(it.board!!) }
         val iterator = shown.entries.iterator()
         while (iterator.hasNext()) {
             val (part, sent) = iterator.next()
-            if (part.removed || part.place.world != world || part.distanceSquared(x, y, z) > keep) {
+            val far = part.place.world != world || part.distanceSquared(x, y, z) > keep
+            if (far && part.board != null) {
+                showing.remove(part.board)
+                turned.remove(part.board)
+            }
+            if (far || part.removed || hidden(part)) {
                 leaving.add(part)
                 iterator.remove()
             } else if ((lookFor(part) ?: sent.look) !== sent.look || part.place !== sent.place) {
@@ -117,8 +138,7 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         }
         val updatesLeft = stale.size > updated
         stale.clear()
-        grid.near(world, x, y, z, range, near)
-        near.removeAll { it in shown || lookFor(it) == null }
+        near.removeAll { it in shown || hidden(it) || lookFor(it) == null }
         near.sortBy { it.distanceSquared(x, y, z) }
         val spawned = minOf(budget - updated, near.size)
         for (i in 0 until spawned) {
@@ -131,6 +151,35 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
         if (updatesLeft || near.size > spawned) waiting = true
         near.clear()
         if (destroyed || updated > 0 || spawned > 0) sender.flush()
+    }
+
+    fun turn(board: Board, by: Int) {
+        turned[board] = Math.floorMod(wanted(board) + by, board.turning.pages)
+        waiting = true
+    }
+
+    private fun wanted(board: Board): Int {
+        val turning = board.turning
+        return if (turning.alone) turning.pageAt(now) else (turned[board] ?: 0).coerceAtMost(turning.pages - 1)
+    }
+
+    private fun hidden(part: Part): Boolean = part.board != null && (showing[part.board] ?: 0) != part.page
+
+    private fun choosePages() {
+        val unready = HashSet<Board>()
+        val boards = HashSet<Board>()
+        for (part in near) {
+            val board = part.board ?: continue
+            boards += board
+            if (part.page == wanted(board) && lookFor(part) == null) unready += board
+        }
+        for (board in boards) if (board !in showing || board !in unready) showing[board] = wanted(board)
+        nextTurn = boards.minOfOrNull { it.turning.after(now) } ?: Long.MAX_VALUE
+    }
+
+    private fun forgetPages() {
+        showing.clear()
+        turned.clear()
     }
 
     fun lookFor(part: Part): Part.Look? {
@@ -170,6 +219,7 @@ class Viewer(private val grid: Grid, private val sender: Sender, private val ran
     fun reset(configuration: Boolean) {
         leaving.addAll(shown.keys)
         shown.clear()
+        forgetPages()
         shownWorld = null
         configuring = configuration
         resets.incrementAndGet()

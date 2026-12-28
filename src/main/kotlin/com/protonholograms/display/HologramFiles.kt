@@ -62,7 +62,7 @@ class HologramFiles(
         return Found(loaded, unloadable, null)
     }
 
-    fun save(hologram: Hologram, lines: List<String> = hologram.lines, place: Part.Place = hologram.place, style: Style = hologram.style) {
+    fun save(hologram: Hologram, pages: Pages = hologram.pages, place: Part.Place = hologram.place, style: Style = hologram.style) {
         folder.mkdirs()
         val data = linkedMapOf<String, Any>(
             "world" to place.world,
@@ -70,12 +70,13 @@ class HologramFiles(
             "y" to place.y,
             "z" to place.z,
             "yaw" to place.yaw.toDouble(),
-            "lines" to lines,
             "facing" to style.facing.word,
             "background" to Style.backgroundWord(style.background),
             "shadow" to style.shadow,
             "size" to style.size.toDouble(),
         )
+        if (pages.size == 1) data["lines"] = pages.all[0] else data["pages"] = pages.all
+        if (pages.seconds > 0) data["turn"] = pages.seconds else if (pages.size > 1) data["turn"] = CLICK
         val temp = File(folder, "${hologram.name}.yml.tmp")
         temp.writeText(yaml().dump(data), Charsets.UTF_8)
         Files.move(temp.toPath(), File(folder, "${hologram.name}.yml").toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -93,18 +94,19 @@ class HologramFiles(
 
     private fun read(file: File): Hologram {
         val data = file.reader(Charsets.UTF_8).use { yaml().load<Map<String, Any?>>(it) } ?: error("the file is empty")
-        val lines = lines(data)
-        val refused = layout.refused(lines)
+        val pages = pages(data)
+        val refused = layout.refused(pages)
         if (refused != null) {
-            val part = if (refused.line == null || lines.size == 1) "its text" else "its line ${refused.line}"
+            val line = if (refused.line == null || pages.all[refused.page - 1].size == 1) "text" else "line ${refused.line}"
+            val part = if (pages.size == 1) "its $line" else "the $line of its page ${refused.page}"
             when (val refusal = refused.refusal) {
                 is HologramText.Refusal.Unsupported -> error("$part uses ${HologramText.describe(refusal.tags)}, which holograms cannot use")
                 is HologramText.Refusal.TooLong -> error("one part of $part is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES}")
                 is HologramText.Refusal.Unreadable -> error("$part cannot be read, ${refusal.reason}")
                 is HologramText.Refusal.Unusable -> error("$part cannot be used, ${refusal.reason}")
                 HologramText.Refusal.TooDeep -> error("$part has more than ${HologramText.MAX_DEPTH} tags inside each other, which can disconnect players")
-                HologramText.Refusal.TooBig -> error("its text is more than the game can receive at once")
-                HologramText.Refusal.Blank -> error("its text is empty")
+                HologramText.Refusal.TooBig -> error("$part is more than the game can receive at once")
+                HologramText.Refusal.Blank -> error("$part is empty")
             }
         }
         return Hologram(
@@ -113,26 +115,41 @@ class HologramFiles(
             number(data, "x"),
             number(data, "y"),
             number(data, "z"),
-            lines,
+            pages,
             style(data),
             yaw(data),
         )
     }
 
-    private fun lines(data: Map<String, Any?>): List<String> {
-        if (data.containsKey("text") && data.containsKey("lines")) error("it has both text and lines, so keep only lines")
-        val written = when (val value = data["lines"] ?: data["text"] ?: error("lines are missing")) {
+    private fun pages(data: Map<String, Any?>): Pages {
+        val kinds = listOf("pages", "lines", "text").filter(data::containsKey)
+        if (kinds.size > 1) error("it has both ${kinds[1]} and ${kinds[0]}, so keep only ${kinds[0]}")
+        val turn = data["turn"]
+        val seconds = when {
+            turn == null || turn == CLICK -> 0
+            turn is Int && turn in 1..Pages.MOST_SECONDS -> turn
+            else -> error("turn must be click or a number of seconds from 1 to ${Pages.MOST_SECONDS}")
+        }
+        if (kinds != listOf("pages")) return Pages(listOf(lines(data["lines"] ?: data["text"], "")), seconds)
+        val pages = data["pages"] as? List<*> ?: error("pages is not a list of pages")
+        if (pages.isEmpty()) error("it has no pages")
+        return Pages(pages.mapIndexed { at, page -> lines(page, " of page ${at + 1}") }, seconds)
+    }
+
+    private fun lines(value: Any?, where: String): List<String> {
+        val written = when (value) {
+            null -> error("lines are missing$where")
             is String -> listOf(value.trimEnd('\n'))
             is List<*> -> value.mapIndexed { at, line ->
                 when (line) {
                     null -> ""
                     is String -> line.trimEnd('\n')
-                    else -> error("line ${at + 1} is not text, so put it in quotes")
+                    else -> error("line ${at + 1}$where is not text, so put it in quotes")
                 }
             }
-            else -> error("lines is not a list of text")
+            else -> error("the lines$where are not a list of text")
         }
-        if (written.isEmpty()) error("it has no lines")
+        if (written.isEmpty()) error("there are no lines$where")
         return written.flatMap { it.split('\n') }
     }
 
@@ -175,6 +192,7 @@ class HologramFiles(
 
     private companion object {
         const val WORLD_EDGE = 30_000_000.0
+        const val CLICK = "click"
         const val BACKGROUND = "background must be default, none, #RRGGBB or #AARRGGBB in quotes"
     }
 }

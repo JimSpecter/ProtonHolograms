@@ -6,7 +6,7 @@ class Hologram(
     x: Double,
     y: Double,
     z: Double,
-    lines: List<String>,
+    pages: Pages,
     style: Style = Style(),
     yaw: Float = 0f,
 ) {
@@ -15,13 +15,15 @@ class Hologram(
     var name = name
 
     @Volatile
-    var lines = lines
+    var pages = pages
 
     @Volatile
     var style = style
 
     @Volatile
     var place = Part.Place(world, x, y, z, yaw)
+
+    val board = Board()
 
     var parts: List<Part> = emptyList()
 

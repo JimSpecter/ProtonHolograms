@@ -56,9 +56,11 @@ class Holograms : Listener {
 
     fun delete(name: String, done: (HologramStore.Deleted) -> Unit) = store.delete(name, done)
 
-    fun reline(name: String, change: (List<String>) -> List<String>?, done: (HologramStore.Relined) -> Unit) = store.reline(name, change, done)
+    fun reline(name: String, page: Int, change: (List<String>) -> List<String>?, done: (HologramStore.Relined) -> Unit) = store.reline(name, page, change, done)
 
-    fun lines(name: String): List<String>? = store.lines(name)
+    fun repage(name: String, change: (Pages) -> Pages?, done: (HologramStore.Relined) -> Unit) = store.repage(name, change, done)
+
+    fun pages(name: String): Pages? = store.pages(name)
 
     fun refusal(line: String): HologramText.Refusal? = layout.refused(listOf(line))?.refusal
 

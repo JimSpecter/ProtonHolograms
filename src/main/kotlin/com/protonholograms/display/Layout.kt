@@ -10,6 +10,15 @@ class Layout(private val things: Things) {
 
     private class Rows(val thing: Written?, val lines: MutableList<String>)
 
+    fun refused(pages: Pages): HologramText.Refused? {
+        if (pages.size == 0) return HologramText.Refused(null, HologramText.Refusal.Blank)
+        pages.all.forEachIndexed { at, lines ->
+            val refused = refused(lines)
+            if (refused != null) return HologramText.Refused(refused.line, refused.refusal, at + 1)
+        }
+        return null
+    }
+
     fun refused(lines: List<String>): HologramText.Refused? {
         val texts = ArrayList<Int>()
         lines.forEachIndexed { at, line ->
@@ -30,6 +39,9 @@ class Layout(private val things: Things) {
         if (refused.refusal == HologramText.Refusal.Blank && shows) return null
         return HologramText.Refused(refused.line?.let { texts[it - 1] + 1 }, refused.refusal)
     }
+
+    fun pieces(pages: Pages, page: Int, style: Style): List<Piece> =
+        pieces(pages.all[page].map { it.replace(PAGE, "${page + 1}").replace(PAGES, "${pages.size}") }, style)
 
     fun pieces(lines: List<String>, style: Style): List<Piece> {
         val rows = ArrayList<Rows>()
@@ -76,6 +88,8 @@ class Layout(private val things: Things) {
     }
 
     private companion object {
+        const val PAGE = "{page}"
+        const val PAGES = "{pages}"
         val pattern = Regex("\\s*<(item|block|head):(.+)>\\s*", RegexOption.IGNORE_CASE)
     }
 }
