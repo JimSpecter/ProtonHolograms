@@ -77,6 +77,7 @@ class HologramFiles(
         )
         if (pages.size == 1) data["lines"] = pages.all[0] else data["pages"] = pages.all
         if (pages.seconds > 0) data["turn"] = pages.seconds else if (pages.size > 1) data["turn"] = CLICK
+        if (pages.clicks.isNotEmpty()) data["click"] = pages.clicks.map { mapOf(it.key to it.what) }
         val temp = File(folder, "${hologram.name}.yml.tmp")
         temp.writeText(yaml().dump(data), Charsets.UTF_8)
         Files.move(temp.toPath(), File(folder, "${hologram.name}.yml").toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -130,10 +131,28 @@ class HologramFiles(
             turn is Int && turn in 1..Pages.MOST_SECONDS -> turn
             else -> error("turn must be click or a number of seconds from 1 to ${Pages.MOST_SECONDS}")
         }
-        if (kinds != listOf("pages")) return Pages(listOf(lines(data["lines"] ?: data["text"], "")), seconds)
+        val clicks = clicks(data["click"])
+        if (kinds != listOf("pages")) return Pages(listOf(lines(data["lines"] ?: data["text"], "")), seconds, clicks)
         val pages = data["pages"] as? List<*> ?: error("pages is not a list of pages")
         if (pages.isEmpty()) error("it has no pages")
-        return Pages(pages.mapIndexed { at, page -> lines(page, " of page ${at + 1}") }, seconds)
+        return Pages(pages.mapIndexed { at, page -> lines(page, " of page ${at + 1}") }, seconds, clicks)
+    }
+
+    private fun clicks(value: Any?): List<Action> {
+        if (value == null) return emptyList()
+        val entries = value as? List<*> ?: error("click is not a list of what a click does")
+        return entries.mapIndexed { at, entry ->
+            val written = when {
+                entry is String -> entry
+                entry is Map<*, *> && entry.size == 1 -> entry.entries.single().let { "${it.key} ${it.value ?: ""}" }
+                else -> error("click ${at + 1} is not one thing a click does")
+            }
+            try {
+                Action.of(written)
+            } catch (e: IllegalArgumentException) {
+                error("click ${at + 1} cannot be used, ${e.message}")
+            }
+        }
     }
 
     private fun lines(value: Any?, where: String): List<String> {

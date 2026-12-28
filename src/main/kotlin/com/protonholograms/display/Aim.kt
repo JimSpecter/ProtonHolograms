@@ -8,9 +8,12 @@ object Aim {
 
     class Eye(val x: Double, val y: Double, val z: Double, val yaw: Float, val pitch: Float)
 
-    class Target(val board: Board, val place: Part.Place, val facing: Style.Facing, val halfWidth: Double, val top: Double)
+    class Target(val board: Board, val place: Part.Place, val facing: Style.Facing, val halfWidth: Double, val top: Double, val page: Int = 0, val spans: List<Part.Span> = emptyList())
 
-    class Hit(val target: Target, val x: Double, val y: Double, val z: Double, val across: Double, val up: Double, val distance: Double)
+    class Hit(val target: Target, val x: Double, val y: Double, val z: Double, val across: Double, val up: Double, val distance: Double) {
+
+        val line: Int? get() = target.spans.firstOrNull { up >= it.from && up < it.to }?.line
+    }
 
     fun nearest(eye: Eye, targets: List<Target>, reach: Double): Hit? =
         targets.mapNotNull { at(eye, it) }.filter { it.distance <= reach }.minByOrNull { it.distance }

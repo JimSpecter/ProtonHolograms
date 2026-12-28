@@ -14,13 +14,15 @@ import io.github.retrooper.packetevents.util.SpigotReflectionUtil
 import java.util.Optional
 import java.util.UUID
 
-class Part(val kind: Kind, look: Look, place: Place, entityId: Int? = null, val board: Board? = null, val page: Int = 0) {
+class Part(val kind: Kind, look: Look, place: Place, entityId: Int? = null, val board: Board? = null, val page: Int = 0, spans: List<Span> = emptyList()) {
 
     enum class Kind { TEXT, ITEM, BLOCK }
 
     data class Look(val content: Content, val style: Style = Style(), val base: Float = 0f, val template: List<String>? = null) {
         val size = PartSize.of(content, base).scaled(style.size)
     }
+
+    class Span(val line: Int, val from: Float, val to: Float)
 
     class Place(val world: String, val x: Double, val y: Double, val z: Double, val yaw: Float = 0f)
 
@@ -33,6 +35,9 @@ class Part(val kind: Kind, look: Look, place: Place, entityId: Int? = null, val 
 
     @Volatile
     var place = place
+
+    @Volatile
+    var spans = spans
 
     @Volatile
     var removed = false

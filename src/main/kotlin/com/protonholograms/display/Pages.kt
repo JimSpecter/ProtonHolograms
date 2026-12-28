@@ -1,6 +1,6 @@
 package com.protonholograms.display
 
-data class Pages(val all: List<List<String>>, val seconds: Int = 0) {
+data class Pages(val all: List<List<String>>, val seconds: Int = 0, val clicks: List<Action> = emptyList()) {
 
     val size get() = all.size
 

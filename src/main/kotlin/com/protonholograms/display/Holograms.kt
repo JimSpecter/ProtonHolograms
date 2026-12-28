@@ -31,6 +31,7 @@ class Holograms : Listener {
     private val viewers = ConcurrentHashMap<UUID, Viewer>()
     private val resets = Resets(viewers)
     private val clicks = Clicks()
+    private val performer by lazy { Performer(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!, ::valueOf) }
     private val placeholders by lazy { Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI") }
     private val lane = Executors.newSingleThreadExecutor { Thread(it, "ProtonHolograms files").apply { isDaemon = true } }
     private val store by lazy {
@@ -116,16 +117,36 @@ class Holograms : Listener {
                 aimed = hit
                 aimedAt = ticks
             }
-            val click = clicks.take(player.uniqueId)
-            val target = aimed?.target
-            if (click != null && target != null && ticks - clicked >= CLICK_PAUSE) {
+            val side = clicks.take(player.uniqueId)
+            val on = aimed
+            if (side != null && on != null && ticks - clicked >= CLICK_PAUSE) {
                 clicked = ticks
-                viewer.turn(target.board, click.pages)
-                player.playSound(location, CLICK_SOUND, 0.3f, 1.2f)
+                click(player, viewer, on, side)
             }
             viewer.poll(location.world!!.name, location.x, location.y, location.z)
             TaskResponse.continueTask()
         }, 1L, 1L)
+    }
+
+    private fun click(player: Player, viewer: Viewer, hit: Aim.Hit, side: Action.Side) {
+        val board = hit.target.board
+        val all = board.turning.clicks
+        if (all.isEmpty()) {
+            viewer.turn(board, if (side == Action.Side.LEFT) -1 else 1)
+        } else {
+            val actions = all.filter { it.fits(hit.target.page + 1, hit.line, side) }
+            if (actions.isEmpty()) return
+            for (action in actions) {
+                when {
+                    action.kind != Action.Kind.PAGE -> performer.perform(player, action)
+                    action.what == Action.NEXT -> viewer.turn(board, 1)
+                    action.what == Action.BACK -> viewer.turn(board, -1)
+                    else -> viewer.turnTo(board, action.what.toInt() - 1)
+                }
+            }
+            if (actions.any { it.kind == Action.Kind.SOUND }) return
+        }
+        player.playSound(player.location, CLICK_SOUND, 0.3f, 1.2f)
     }
 
     private fun aimOf(player: Player, viewer: Viewer): Aim.Hit? {
@@ -135,6 +156,9 @@ class Holograms : Listener {
         return Aim.nearest(Aim.Eye(eye.x, eye.y, eye.z, eye.yaw, eye.pitch), targets, REACH)
     }
 
+    private fun valueOf(player: Player, placeholder: String): String =
+        if (placeholders) PlaceholderBridge.value(player, placeholder) else placeholder
+
     private fun personalize(player: Player, viewer: Viewer, all: Boolean) {
         val parts = ArrayList<Part>()
         viewer.takeNeeded(parts)
@@ -142,7 +166,7 @@ class Holograms : Listener {
         for (part in parts.distinct()) {
             val base = part.look
             val template = base.template ?: continue
-            val values = PlaceholderText.names(template).map { if (placeholders) PlaceholderBridge.value(player, it) else it }
+            val values = PlaceholderText.names(template).map { valueOf(player, it) }
             val key = values.joinToString("\u0000")
             val mine = viewer.personalOf(part)?.takeIf { it.base === base }
             if (mine != null && mine.key == key && base.content is Content.Text) continue

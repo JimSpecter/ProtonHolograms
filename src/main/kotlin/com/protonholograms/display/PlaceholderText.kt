@@ -53,6 +53,8 @@ object PlaceholderText {
         return placeholder.replace(written) { if (left.hasNext()) oneRow(left.next()) else it.value }
     }
 
+    fun each(written: String, value: (String) -> String): String = placeholder.replace(written) { value(it.value) }
+
     private fun oneRow(value: String): String = value.take(MAX_VALUE).replace('\n', ' ')
 
     private fun fill(line: String, values: Map<String, String>): Component {

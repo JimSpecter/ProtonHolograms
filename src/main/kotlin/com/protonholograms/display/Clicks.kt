@@ -13,9 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 class Clicks : PacketListenerAbstract(PacketListenerPriority.LOW) {
 
-    enum class Click(val pages: Int) { LEFT(-1), RIGHT(1) }
-
-    private class Pointer(val id: Int, @Volatile var click: Click? = null)
+    private class Pointer(val id: Int, @Volatile var click: Action.Side? = null)
 
     private val pointers = ConcurrentHashMap<UUID, Pointer>()
 
@@ -27,7 +25,7 @@ class Clicks : PacketListenerAbstract(PacketListenerPriority.LOW) {
         pointers.remove(player)
     }
 
-    fun take(player: UUID): Click? {
+    fun take(player: UUID): Action.Side? {
         val pointer = pointers[player] ?: return null
         return pointer.click?.also { pointer.click = null }
     }
@@ -38,13 +36,13 @@ class Clicks : PacketListenerAbstract(PacketListenerPriority.LOW) {
         val pointer = event.user.uuid?.let(pointers::get) ?: return
         if (type == PacketType.Play.Client.ATTACK) {
             if (WrapperPlayClientAttack(event).entityId != pointer.id) return
-            pointer.click = Click.LEFT
+            pointer.click = Action.Side.LEFT
         } else {
             val packet = WrapperPlayClientInteractEntity(event)
             if (packet.entityId != pointer.id) return
             when {
-                packet.action == InteractAction.ATTACK -> pointer.click = Click.LEFT
-                packet.action == InteractAction.INTERACT_AT && packet.hand == InteractionHand.MAIN_HAND -> pointer.click = Click.RIGHT
+                packet.action == InteractAction.ATTACK -> pointer.click = Action.Side.LEFT
+                packet.action == InteractAction.INTERACT_AT && packet.hand == InteractionHand.MAIN_HAND -> pointer.click = Action.Side.RIGHT
             }
         }
         event.isCancelled = true

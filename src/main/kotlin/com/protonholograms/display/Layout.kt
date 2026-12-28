@@ -2,13 +2,13 @@ package com.protonholograms.display
 
 class Layout(private val things: Things) {
 
-    class Piece(val kind: Part.Kind, val look: Part.Look)
+    class Piece(val kind: Part.Kind, val look: Part.Look, val spans: List<Part.Span>)
 
     private enum class Thing(val kind: Part.Kind) { ITEM(Part.Kind.ITEM), BLOCK(Part.Kind.BLOCK), HEAD(Part.Kind.ITEM) }
 
     private class Written(val thing: Thing, val value: String)
 
-    private class Rows(val thing: Written?, val lines: MutableList<String>)
+    private class Rows(val thing: Written?, val first: Int, val lines: MutableList<String>)
 
     fun refused(pages: Pages): HologramText.Refused? {
         if (pages.size == 0) return HologramText.Refused(null, HologramText.Refusal.Blank)
@@ -45,18 +45,19 @@ class Layout(private val things: Things) {
 
     fun pieces(lines: List<String>, style: Style): List<Piece> {
         val rows = ArrayList<Rows>()
-        for (line in lines) {
+        lines.forEachIndexed { at, line ->
             val written = written(line)
             val last = rows.lastOrNull()
-            if (written == null && last != null && last.thing == null) last.lines += line else rows += Rows(written, mutableListOf(line))
+            if (written == null && last != null && last.thing == null) last.lines += line else rows += Rows(written, at + 1, mutableListOf(line))
         }
         var base = 0f
         return rows.asReversed().map { row ->
             val content = content(row)
             val template = row.lines.takeIf { row.thing?.thing == Thing.HEAD || PlaceholderText.names(it).isNotEmpty() }
             val look = Part.Look(content, style, base, template)
+            val spans = spans(row, base, content.height)
             base += content.height
-            Piece(row.thing?.thing?.kind ?: Part.Kind.TEXT, look)
+            Piece(row.thing?.thing?.kind ?: Part.Kind.TEXT, look, spans)
         }.asReversed()
     }
 
@@ -67,6 +68,15 @@ class Layout(private val things: Things) {
             look.copy(content = read(written, PlaceholderText.insert(written.value, values)))
         } catch (e: IllegalArgumentException) {
             look
+        }
+    }
+
+    private fun spans(row: Rows, base: Float, height: Float): List<Part.Span> {
+        if (row.thing != null) return listOf(Part.Span(row.first, base, base + height))
+        var top = base + height
+        return row.lines.mapIndexed { at, line ->
+            val from = top - Content.Text(HologramText.parse(line)).height
+            Part.Span(row.first + at, from, top).also { top = from }
         }
     }
 

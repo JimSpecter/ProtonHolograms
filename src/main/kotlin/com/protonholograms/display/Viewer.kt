@@ -173,7 +173,8 @@ class Viewer(
             val style = parts[0].value.look.style
             val halfWidth = parts.maxOf { PartSize.halfWidth(it.value.look.content) } * style.size
             val top = parts.maxOf { it.value.look.base + it.value.look.content.height } * style.size
-            Aim.Target(board, parts[0].value.place, style.facing, halfWidth.toDouble(), top.toDouble())
+            val spans = parts.flatMap { it.key.spans }.map { Part.Span(it.line, it.from * style.size, it.to * style.size) }
+            Aim.Target(board, parts[0].value.place, style.facing, halfWidth.toDouble(), top.toDouble(), parts[0].key.page, spans)
         }
     }
 
@@ -203,8 +204,10 @@ class Viewer(
         sender.flush()
     }
 
-    fun turn(board: Board, by: Int) {
-        turned[board] = Math.floorMod(wanted(board) + by, board.turning.pages)
+    fun turn(board: Board, by: Int) = turnTo(board, wanted(board) + by)
+
+    fun turnTo(board: Board, page: Int) {
+        turned[board] = Math.floorMod(page, board.turning.pages)
         waiting = true
     }
 

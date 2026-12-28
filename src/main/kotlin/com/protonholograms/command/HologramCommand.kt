@@ -1,5 +1,6 @@
 package com.protonholograms.command
 
+import com.protonholograms.display.Action
 import com.protonholograms.display.HologramLines
 import com.protonholograms.display.HologramStore
 import com.protonholograms.display.HologramText
@@ -119,6 +120,42 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
             return
         }
         repage(context, name, { it.copy(seconds = seconds) }, null) { if (seconds == 0) "Hologram $name now turns its pages when a player clicks it." else "Hologram $name now turns its pages every ${counted(seconds, "second")}." }
+    }
+
+    @Command(value = ["addclick"], permissionNode = "protonholograms.admin.click")
+    fun addClick(context: BukkitCommandContext, @Arg("name") name: String, @Wildcard @Arg("click") firstWord: String) {
+        val action = try {
+            Action.of(typed(context, 1))
+        } catch (e: IllegalArgumentException) {
+            context.sender.sendMessage("Hologram $name keeps its clicks, because ${e.message}. A click is command, console, message, teleport, server, sound or page and what comes after it, with left, right, line 2 or page 2 in front when it is only for that.")
+            return
+        }
+        repage(context, name, { it.copy(clicks = it.clicks + action) }, null) { "A click on hologram $name now also does this. See all of it with /ph clicks $name." }
+    }
+
+    @Command(value = ["removeclick"], permissionNode = "protonholograms.admin.click")
+    fun removeClick(context: BukkitCommandContext, @Arg("name") name: String, @Arg("number") number: Int) {
+        val known = holograms.pages(name)?.clicks
+        if (known != null && number !in 1..known.size) {
+            context.sender.sendMessage(if (known.isEmpty()) "A click on hologram $name does nothing of its own yet." else wrong("Hologram $name", "click", known.size, known.size))
+            return
+        }
+        val gone = known?.get(number - 1)
+        repage(context, name, { now -> if (now.clicks.getOrNull(number - 1) == gone) now.copy(clicks = now.clicks.filterIndexed { at, _ -> at != number - 1 }) else now }, null) { "A click on hologram $name no longer does that." }
+    }
+
+    @Command(value = ["clicks"], permissionNode = "protonholograms.admin.click")
+    fun clicks(context: BukkitCommandContext, @Arg("name") name: String) {
+        val sender = context.sender
+        val pages = holograms.pages(name)
+        when {
+            pages == null -> sender.sendMessage("There is no hologram named $name.")
+            pages.clicks.isEmpty() -> sender.sendMessage("A click on hologram $name does nothing of its own yet.")
+            else -> {
+                sender.sendMessage("Hologram $name has ${counted(pages.clicks.size, "click")}.")
+                pages.clicks.forEachIndexed { at, click -> sender.sendMessage("${at + 1}. ${click.key} ${click.what}") }
+            }
+        }
     }
 
     @Command(value = ["lines"], permissionNode = "protonholograms.admin.edit")
