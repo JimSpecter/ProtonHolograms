@@ -8,6 +8,8 @@ class Board(pages: Int = 1, seconds: Int = 0) {
 
         val alone = seconds > 0 && pages > 1
 
+        val clickable = seconds == 0 && pages > 1
+
         fun pageAt(millis: Long): Int = if (alone) ((millis / period) % pages).toInt() else 0
 
         fun after(millis: Long): Long = if (alone) (millis / period + 1) * period else Long.MAX_VALUE

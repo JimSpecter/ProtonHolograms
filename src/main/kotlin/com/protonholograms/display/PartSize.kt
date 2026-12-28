@@ -12,20 +12,25 @@ class PartSize(val width: Float, val height: Float) {
         const val NEVER_WRAP = 1_000_000
         private const val PIXEL = 0.025f
         private const val GLYPH = 10
+        private const val USUAL_GLYPH = 6
+        private const val UNKNOWN_WIDTH = 3f
         private const val UNKNOWN = 48
         private const val CORNER_TO_CORNER = 2f
         private val NONE = PartSize(0f, 0f)
 
         fun of(content: Content, base: Float): PartSize {
-            val width = if (content is Content.Text) widthOf(content.text) ?: return NONE else Content.THING * CORNER_TO_CORNER
+            val width = if (content is Content.Text) widthOf(content.text, GLYPH) ?: return NONE else Content.THING * CORNER_TO_CORNER
             val top = base + content.height + PIXEL
             return PartSize(width + 2 * top, top)
         }
 
-        private fun widthOf(text: Component): Float? {
+        fun halfWidth(content: Content): Float =
+            (if (content is Content.Text) widthOf(content.text, USUAL_GLYPH) ?: UNKNOWN_WIDTH else Content.THING) / 2
+
+        private fun widthOf(text: Component, glyph: Int): Float? {
             val plain = StringBuilder()
             if (!collect(text, plain)) return null
-            return (plain.split('\n').maxOf { it.length } * GLYPH + 2) * PIXEL
+            return (plain.split('\n').maxOf { it.length } * glyph + 2) * PIXEL
         }
 
         private fun collect(component: Component, into: StringBuilder): Boolean {

@@ -3,6 +3,7 @@ package com.protonholograms.display
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 
 class Viewer(
     private val grid: Grid,
@@ -20,6 +21,8 @@ class Viewer(
         fun update(part: Part, look: Part.Look)
         fun teleport(part: Part, place: Part.Place)
         fun destroy(ids: IntArray)
+        fun point(x: Double, y: Double, z: Double, first: Boolean)
+        fun unpoint()
         fun flush()
         fun later(task: Runnable)
     }
@@ -45,6 +48,15 @@ class Viewer(
 
     @Volatile
     private var nextTurn = Long.MAX_VALUE
+
+    @Volatile
+    var targets: List<Aim.Target> = emptyList()
+        private set
+
+    @Volatile
+    private var aimed: Aim.Hit? = null
+
+    private var pointing = false
 
     @Volatile
     var closed = false
@@ -150,7 +162,45 @@ class Viewer(
         }
         if (updatesLeft || near.size > spawned) waiting = true
         near.clear()
+        targets = clickable()
         if (destroyed || updated > 0 || spawned > 0) sender.flush()
+    }
+
+    private fun clickable(): List<Aim.Target> {
+        val boards = shown.entries.filter { it.key.board?.turning?.clickable == true }
+        if (boards.isEmpty()) return emptyList()
+        return boards.groupBy { it.key.board!! }.map { (board, parts) ->
+            val style = parts[0].value.look.style
+            val halfWidth = parts.maxOf { PartSize.halfWidth(it.value.look.content) } * style.size
+            val top = parts.maxOf { it.value.look.base + it.value.look.content.height } * style.size
+            Aim.Target(board, parts[0].value.place, style.facing, halfWidth.toDouble(), top.toDouble())
+        }
+    }
+
+    fun aim(hit: Aim.Hit?) {
+        val last = aimed
+        if (hit == null && last == null) return
+        if (hit != null && last != null && abs(hit.x - last.x) < NUDGE && abs(hit.y - last.y) < NUDGE && abs(hit.z - last.z) < NUDGE) return
+        aimed = hit
+        try {
+            sender.later(::point)
+        } catch (e: RuntimeException) {
+            aimed = null
+        }
+    }
+
+    @Synchronized
+    private fun point() {
+        if (closed || configuring || !sender.ready()) return
+        val hit = aimed
+        if (hit == null) {
+            if (!pointing) return
+            sender.unpoint()
+        } else {
+            sender.point(hit.x, hit.y, hit.z, !pointing)
+        }
+        pointing = hit != null
+        sender.flush()
     }
 
     fun turn(board: Board, by: Int) {
@@ -221,6 +271,9 @@ class Viewer(
         shown.clear()
         forgetPages()
         shownWorld = null
+        targets = emptyList()
+        aimed = null
+        pointing = false
         configuring = configuration
         resets.incrementAndGet()
     }
@@ -233,8 +286,9 @@ class Viewer(
             leaving.addAll(shown.keys)
             if (leaving.isNotEmpty()) {
                 sender.destroy(IntArray(leaving.size) { leaving[it].entityId })
-                sender.flush()
             }
+            if (pointing) sender.unpoint()
+            sender.flush()
         }
         shown.clear()
         leaving.clear()
@@ -243,5 +297,6 @@ class Viewer(
     private companion object {
         const val MARGIN = 8.0
         const val MOVE = 4.0
+        const val NUDGE = 0.1
     }
 }

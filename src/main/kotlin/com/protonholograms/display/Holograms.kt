@@ -30,6 +30,7 @@ class Holograms : Listener {
     private val layout = Layout(GameThings())
     private val viewers = ConcurrentHashMap<UUID, Viewer>()
     private val resets = Resets(viewers)
+    private val clicks = Clicks()
     private val placeholders by lazy { Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI") }
     private val lane = Executors.newSingleThreadExecutor { Thread(it, "ProtonHolograms files").apply { isDaemon = true } }
     private val store by lazy {
@@ -41,6 +42,7 @@ class Holograms : Listener {
     fun load() {
         store.load()
         PacketEvents.getAPI().eventManager.registerListener(resets)
+        PacketEvents.getAPI().eventManager.registerListener(clicks)
         Bukkit.getOnlinePlayers().forEach(::watch)
     }
 
@@ -77,6 +79,7 @@ class Holograms : Listener {
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
         viewers.remove(event.player.uniqueId)?.close(false)
+        clicks.forget(event.player.uniqueId)
     }
 
     @PreDestroy
@@ -87,6 +90,7 @@ class Holograms : Listener {
             lane.shutdownNow()
         }
         PacketEvents.getAPI().eventManager.unregisterListener(resets)
+        PacketEvents.getAPI().eventManager.unregisterListener(clicks)
         viewers.values.forEach { it.close(true) }
         viewers.clear()
     }
@@ -94,16 +98,41 @@ class Holograms : Listener {
     private fun watch(player: Player) {
         if (!supported()) return
         val user = PacketEvents.getAPI().playerManager.getUser(player) ?: return
-        val viewer = Viewer(grid, UserSender(user), RANGE, BUDGET)
+        val sender = UserSender(user)
+        val viewer = Viewer(grid, sender, RANGE, BUDGET)
         viewers.put(player.uniqueId, viewer)?.close(false)
+        clicks.watch(player.uniqueId, sender.pointer)
         var ticks = 0
+        var clicked = -CLICK_PAUSE
+        var aimed: Aim.Hit? = null
+        var aimedAt = 0
         MCSchedulers.getEntityScheduler(player).scheduleAtFixedRate(Callable<TaskResponse<Unit>> {
             if (viewer.closed || !player.isOnline) return@Callable TaskResponse.success(Unit)
             personalize(player, viewer, ++ticks % REFRESH == 0)
             val location = player.location
+            val hit = aimOf(player, viewer)
+            viewer.aim(hit)
+            if (hit != null || ticks - aimedAt > CLICK_LAG) {
+                aimed = hit
+                aimedAt = ticks
+            }
+            val click = clicks.take(player.uniqueId)
+            val target = aimed?.target
+            if (click != null && target != null && ticks - clicked >= CLICK_PAUSE) {
+                clicked = ticks
+                viewer.turn(target.board, click.pages)
+                player.playSound(location, CLICK_SOUND, 0.3f, 1.2f)
+            }
             viewer.poll(location.world!!.name, location.x, location.y, location.z)
             TaskResponse.continueTask()
         }, 1L, 1L)
+    }
+
+    private fun aimOf(player: Player, viewer: Viewer): Aim.Hit? {
+        val targets = viewer.targets
+        if (targets.isEmpty()) return null
+        val eye = player.eyeLocation
+        return Aim.nearest(Aim.Eye(eye.x, eye.y, eye.z, eye.yaw, eye.pitch), targets, REACH)
     }
 
     private fun personalize(player: Player, viewer: Viewer, all: Boolean) {
@@ -127,5 +156,9 @@ class Holograms : Listener {
         const val HEIGHT = 2.0
         const val RANGE = 48.0
         const val BUDGET = 32
+        const val REACH = 6.0
+        const val CLICK_PAUSE = 4
+        const val CLICK_LAG = 5
+        const val CLICK_SOUND = "minecraft:ui.button.click"
     }
 }
