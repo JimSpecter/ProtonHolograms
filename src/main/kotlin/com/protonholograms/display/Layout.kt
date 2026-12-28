@@ -4,7 +4,7 @@ class Layout(private val things: Things) {
 
     class Piece(val kind: Part.Kind, val look: Part.Look)
 
-    private enum class Thing(val kind: Part.Kind) { ITEM(Part.Kind.ITEM), BLOCK(Part.Kind.BLOCK) }
+    private enum class Thing(val kind: Part.Kind) { ITEM(Part.Kind.ITEM), BLOCK(Part.Kind.BLOCK), HEAD(Part.Kind.ITEM) }
 
     private class Written(val thing: Thing, val value: String)
 
@@ -41,7 +41,7 @@ class Layout(private val things: Things) {
         var base = 0f
         return rows.asReversed().map { row ->
             val content = content(row)
-            val template = row.lines.takeIf { PlaceholderText.names(it).isNotEmpty() }
+            val template = row.lines.takeIf { row.thing?.thing == Thing.HEAD || PlaceholderText.names(it).isNotEmpty() }
             val look = Part.Look(content, style, base, template)
             base += content.height
             Piece(row.thing?.thing?.kind ?: Part.Kind.TEXT, look)
@@ -67,6 +67,7 @@ class Layout(private val things: Things) {
     private fun read(written: Written, value: String): Content = when (written.thing) {
         Thing.ITEM -> things.item(value)
         Thing.BLOCK -> things.block(value)
+        Thing.HEAD -> things.head(value)
     }
 
     private fun written(line: String): Written? {
@@ -75,6 +76,6 @@ class Layout(private val things: Things) {
     }
 
     private companion object {
-        val pattern = Regex("\\s*<(item|block):(.+)>\\s*", RegexOption.IGNORE_CASE)
+        val pattern = Regex("\\s*<(item|block|head):(.+)>\\s*", RegexOption.IGNORE_CASE)
     }
 }

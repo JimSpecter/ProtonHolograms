@@ -9,4 +9,6 @@ interface Things {
     fun item(written: String): Content
 
     fun block(written: String): Content
+
+    fun head(owner: String): Content
 }

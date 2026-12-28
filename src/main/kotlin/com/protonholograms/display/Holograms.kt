@@ -114,8 +114,9 @@ class Holograms : Listener {
             val values = PlaceholderText.names(template).map { if (placeholders) PlaceholderBridge.value(player, it) else it }
             val key = values.joinToString("\u0000")
             val mine = viewer.personalOf(part)?.takeIf { it.base === base }
-            if (mine != null && mine.key == key) continue
-            viewer.personalize(part, Viewer.Personal(base, key, layout.filled(base, values)))
+            if (mine != null && mine.key == key && base.content is Content.Text) continue
+            val look = layout.filled(base, values)
+            if (mine == null || mine.look != look) viewer.personalize(part, Viewer.Personal(base, key, look))
         }
     }
 
