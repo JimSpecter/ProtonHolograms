@@ -57,6 +57,7 @@ class ProtonHolograms : Plugin() {
             Permission("protonholograms.admin.move", "Lets a player move holograms with /ph move.", PermissionDefault.OP),
             Permission("protonholograms.admin.reload", "Lets a player reload the hologram files with /ph reload.", PermissionDefault.OP),
             Permission("protonholograms.admin.look", "Lets a player change how holograms face and look and who sees them with /ph facing, background, shadow, size, distance and permission.", PermissionDefault.OP),
+            Permission("protonholograms.admin.import", "Lets a player bring holograms over from another plugin with /ph import.", PermissionDefault.OP),
             Permission("protonholograms.hide", "Lets a player hide all holograms for themselves with /ph hide and bring them back with /ph show.", PermissionDefault.TRUE),
         )
     }

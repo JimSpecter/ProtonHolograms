@@ -7,6 +7,7 @@ import com.protonholograms.display.HologramText
 import com.protonholograms.display.Holograms
 import com.protonholograms.display.Pages
 import com.protonholograms.display.Style
+import com.protonholograms.imports.Imports
 import io.fairyproject.bukkit.command.event.BukkitCommandContext
 import io.fairyproject.command.BaseCommand
 import io.fairyproject.command.CommandContext
@@ -336,6 +337,26 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
             return
         }
         restyle(context, name, null, { it.copy(permission = permission) }, if (everyone) "Everyone sees hologram $name now." else "Only players with $permission see hologram $name now.")
+    }
+
+    @Command(value = ["import"], permissionNode = "protonholograms.admin.import")
+    fun bring(context: BukkitCommandContext, @Arg(value = "plugin", defaultValue = "?") plugin: String) {
+        val sender = context.sender
+        val found = holograms.imports()
+        val source = found.keys.firstOrNull { it.equals(plugin, ignoreCase = true) }
+        if (source == null) {
+            sender.sendMessage(
+                if (found.isEmpty()) "There is nothing to bring over. Holograms can come from ${Imports.SOURCES.joinToString(", ")}."
+                else "Holograms found from ${found.entries.joinToString(", ") { "${it.key} (${it.value})" }}. Bring them over with /ph import ${found.keys.first()}."
+            )
+            return
+        }
+        if (!supported(context)) return
+        holograms.bring(source) { added, notes ->
+            notes.take(PAGE).forEach(sender::sendMessage)
+            if (notes.size > PAGE) sender.sendMessage("The console has the other ${counted(notes.size - PAGE, "note")}.")
+            sender.sendMessage("Brought over ${counted(added, "hologram")} from $source. Its files were not changed, so take $source out when you are happy, or both show.")
+        }
     }
 
     @Command(value = ["hide"], permissionNode = "protonholograms.hide")

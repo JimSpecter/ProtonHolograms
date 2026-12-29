@@ -211,6 +211,36 @@ class HologramStore(
         }
     }
 
+    fun bring(read: () -> List<Hologram>, done: (Int, List<String>) -> Unit) {
+        job {
+            var added = 0
+            val notes = ArrayList<String>()
+            for (hologram in read()) {
+                val name = hologram.name
+                val refused = layout.refused(hologram.pages)
+                val problem = when {
+                    holograms.containsKey(name.lowercase()) || files.existing(name) != null -> "there already is one with that name"
+                    refused != null -> "its text cannot be used here, on line ${refused.line ?: 1} of page ${refused.page}"
+                    else -> null
+                }
+                if (problem != null) {
+                    notes += "$name was left out, because $problem."
+                    continue
+                }
+                try {
+                    files.save(hologram)
+                } catch (e: Exception) {
+                    notes += "$name could not be saved, because ${e.message}."
+                    continue
+                }
+                holograms[name.lowercase()] = hologram
+                show(hologram)
+                added++
+            }
+            done(added, notes)
+        }
+    }
+
     fun names(): List<String> = holograms.values.map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
 
     private fun show(hologram: Hologram) {
