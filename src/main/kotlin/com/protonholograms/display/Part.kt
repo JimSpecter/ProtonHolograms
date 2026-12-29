@@ -77,6 +77,7 @@ class Part(val kind: Kind, look: Look, place: Place, entityId: Int? = null, val 
         val up = look.base * size
         val data = ArrayList<EntityData<*>>()
         data += EntityData(indices.billboard, EntityDataTypes.BYTE, style.facing.id)
+        data += EntityData(indices.viewRange, EntityDataTypes.FLOAT, maxOf(1f, (style.distance ?: 0) * CLIENT_RANGE))
         data += EntityData(indices.width, EntityDataTypes.FLOAT, look.size.width)
         data += EntityData(indices.height, EntityDataTypes.FLOAT, look.size.height)
         when (val content = look.content) {
@@ -107,5 +108,6 @@ class Part(val kind: Kind, look: Look, place: Place, entityId: Int? = null, val 
 
     private companion object {
         const val FIXED: Byte = 8
+        const val CLIENT_RANGE = 1.25f / 64
     }
 }

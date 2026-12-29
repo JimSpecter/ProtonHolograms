@@ -5,6 +5,8 @@ data class Style(
     val background: Int? = null,
     val shadow: Boolean = false,
     val size: Float = 1f,
+    val distance: Int? = null,
+    val permission: String? = null,
 ) {
 
     enum class Facing(val id: Byte, val word: String) {
@@ -24,6 +26,8 @@ data class Style(
     companion object {
         const val MIN_SIZE = 0.1f
         const val MAX_SIZE = 10f
+        const val MIN_DISTANCE = 4
+        const val MAX_DISTANCE = 128
         const val DEFAULT_BACKGROUND = 0x40000000
         private const val SHADOW: Byte = 1
 
@@ -43,6 +47,8 @@ data class Style(
             0 -> "none"
             else -> "#" + String.format("%08X", background)
         }
+
+        fun permission(word: String): String? = word.takeIf { Regex("[A-Za-z0-9_.*-]{1,100}").matches(it) }
 
         fun size(value: Double): Float? = value.toFloat().takeIf { !value.isNaN() && it in MIN_SIZE..MAX_SIZE }
     }

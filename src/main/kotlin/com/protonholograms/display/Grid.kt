@@ -14,6 +14,9 @@ class Grid {
 
     private val worlds = ConcurrentHashMap<String, Cells>()
 
+    @Volatile
+    var farthest = 0
+
     fun change(world: String, added: List<Part>, removed: List<Part>) {
         val cells = worlds.computeIfAbsent(world) { Cells() }
         synchronized(cells) {

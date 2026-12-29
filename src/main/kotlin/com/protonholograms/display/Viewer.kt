@@ -34,6 +34,8 @@ class Viewer(
     private val needed = ConcurrentHashMap.newKeySet<Part>()
     private val turned = ConcurrentHashMap<Board, Int>()
     private val showing = HashMap<Board, Int>()
+    private val answers = ConcurrentHashMap<String, Boolean>()
+    private val asked = ConcurrentHashMap.newKeySet<String>()
     private val leaving = ArrayList<Part>()
     private val stale = ArrayList<Part>()
     private val near = ArrayList<Part>()
@@ -57,6 +59,13 @@ class Viewer(
     private var aimed: Aim.Hit? = null
 
     private var pointing = false
+
+    @Volatile
+    var off = false
+        set(value) {
+            field = value
+            waiting = true
+        }
 
     @Volatile
     var closed = false
@@ -113,14 +122,14 @@ class Viewer(
             forgetPages()
             shownWorld = world
         }
-        val keep = (range + MARGIN) * (range + MARGIN)
-        grid.near(world, x, y, z, range, near)
+        grid.near(world, x, y, z, maxOf(range, grid.farthest.toDouble()), near)
+        near.removeAll { outside(it, x, y, z, 0.0) }
         choosePages()
-        personal.keys.removeIf { it.removed || it.place.world != world || it.distanceSquared(x, y, z) > keep || hidden(it) && it.page != wanted(it.board!!) }
+        personal.keys.removeIf { it.removed || it.place.world != world || outside(it, x, y, z, MARGIN) || turnedAway(it) && it.page != wanted(it.board!!) }
         val iterator = shown.entries.iterator()
         while (iterator.hasNext()) {
             val (part, sent) = iterator.next()
-            val far = part.place.world != world || part.distanceSquared(x, y, z) > keep
+            val far = part.place.world != world || outside(part, x, y, z, MARGIN)
             if (far && part.board != null) {
                 showing.remove(part.board)
                 turned.remove(part.board)
@@ -216,7 +225,27 @@ class Viewer(
         return if (turning.alone) turning.pageAt(now) else (turned[board] ?: 0).coerceAtMost(turning.pages - 1)
     }
 
-    private fun hidden(part: Part): Boolean = part.board != null && (showing[part.board] ?: 0) != part.page
+    private fun turnedAway(part: Part): Boolean = part.board != null && (showing[part.board] ?: 0) != part.page
+
+    private fun hidden(part: Part): Boolean = off || turnedAway(part) || !allowed(part)
+
+    private fun allowed(part: Part): Boolean {
+        val permission = part.look.style.permission ?: return true
+        val answer = answers[permission]
+        if (answer == null) asked.add(permission)
+        return answer == true
+    }
+
+    private fun outside(part: Part, x: Double, y: Double, z: Double, margin: Double): Boolean {
+        val reach = (part.look.style.distance?.toDouble() ?: range) + margin
+        return part.distanceSquared(x, y, z) > reach * reach
+    }
+
+    fun permissions(all: Boolean): List<String> = asked.filter { all || !answers.containsKey(it) }
+
+    fun answer(permission: String, yes: Boolean) {
+        if (answers.put(permission, yes) != yes) waiting = true
+    }
 
     private fun choosePages() {
         val unready = HashSet<Board>()

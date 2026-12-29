@@ -9,6 +9,7 @@ import com.protonholograms.display.Pages
 import com.protonholograms.display.Style
 import io.fairyproject.bukkit.command.event.BukkitCommandContext
 import io.fairyproject.command.BaseCommand
+import io.fairyproject.command.CommandContext
 import io.fairyproject.command.annotation.Arg
 import io.fairyproject.command.annotation.Command
 import io.fairyproject.command.annotation.Wildcard
@@ -314,6 +315,46 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
         }
         restyle(context, name, null, { it.copy(size = size) }, "Hologram $name is now size ${word.trim()}.")
     }
+
+    @Command(value = ["distance"], permissionNode = "protonholograms.admin.look")
+    fun distance(context: BukkitCommandContext, @Arg("name") name: String, @Arg("blocks") word: String) {
+        val usual = word.equals("default", ignoreCase = true)
+        val blocks = word.toIntOrNull()?.takeIf { it in Style.MIN_DISTANCE..Style.MAX_DISTANCE }
+        if (!usual && blocks == null) {
+            context.sender.sendMessage("The distance is default, or a number of blocks from ${Style.MIN_DISTANCE} to ${Style.MAX_DISTANCE}.")
+            return
+        }
+        restyle(context, name, null, { it.copy(distance = blocks) }, "Hologram $name is now seen from ${if (usual) "the default distance" else "$blocks blocks away"}.")
+    }
+
+    @Command(value = ["permission"], permissionNode = "protonholograms.admin.look")
+    fun permission(context: BukkitCommandContext, @Arg("name") name: String, @Arg("permission") word: String) {
+        val everyone = word.equals("none", ignoreCase = true)
+        val permission = if (everyone) null else Style.permission(word)
+        if (!everyone && permission == null) {
+            context.sender.sendMessage("The permission is none, or a name like shop.vip.")
+            return
+        }
+        restyle(context, name, null, { it.copy(permission = permission) }, if (everyone) "Everyone sees hologram $name now." else "Only players with $permission see hologram $name now.")
+    }
+
+    @Command(value = ["hide"], permissionNode = "protonholograms.hide")
+    fun hide(context: BukkitCommandContext) = hide(context, true, "You no longer see any holograms. Bring them back with /ph show.")
+
+    @Command(value = ["show"], permissionNode = "protonholograms.hide")
+    fun show(context: BukkitCommandContext) = hide(context, false, "You see holograms again.")
+
+    private fun hide(context: BukkitCommandContext, off: Boolean, done: String) {
+        if (!context.isPlayer) {
+            context.sender.sendMessage("Only a player can hide holograms, and only for themselves.")
+            return
+        }
+        holograms.hide(context.player, off)
+        context.sender.sendMessage(done)
+    }
+
+    override fun canAccess(context: CommandContext): Boolean =
+        super.canAccess(context) || context.hasPermission("protonholograms.hide")
 
     private fun restyle(context: BukkitCommandContext, name: String, here: Location?, change: (Style) -> Style, changed: String) {
         if (!holograms.supported()) {

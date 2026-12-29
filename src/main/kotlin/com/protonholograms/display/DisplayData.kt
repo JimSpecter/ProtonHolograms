@@ -9,6 +9,7 @@ object DisplayData {
         val translation: Int,
         val scale: Int,
         val billboard: Int,
+        val viewRange: Int,
         val width: Int,
         val height: Int,
         val content: Int,
@@ -28,6 +29,7 @@ object DisplayData {
             accessorId(display, "DATA_TRANSLATION_ID"),
             accessorId(display, "DATA_SCALE_ID"),
             accessorId(display, "DATA_BILLBOARD_RENDER_CONSTRAINTS_ID"),
+            accessorId(display, "DATA_VIEW_RANGE_ID"),
             accessorId(display, "DATA_WIDTH_ID"),
             accessorId(display, "DATA_HEIGHT_ID"),
             accessorId(textDisplay, "DATA_TEXT_ID"),
@@ -43,8 +45,8 @@ object DisplayData {
     private fun fromVersion(): Indices? {
         val version = PacketEvents.getAPI().serverManager.version
         return when {
-            version.isNewerThanOrEquals(ServerVersion.V_1_20_2) -> Indices(11, 12, 15, 20, 21, 23, 24, 25, 27, 24)
-            version.isNewerThanOrEquals(ServerVersion.V_1_19_4) -> Indices(10, 11, 14, 19, 20, 22, 23, 24, 26, 23)
+            version.isNewerThanOrEquals(ServerVersion.V_1_20_2) -> Indices(11, 12, 15, 17, 20, 21, 23, 24, 25, 27, 24)
+            version.isNewerThanOrEquals(ServerVersion.V_1_19_4) -> Indices(10, 11, 14, 16, 19, 20, 22, 23, 24, 26, 23)
             else -> null
         }
     }

@@ -75,6 +75,8 @@ class HologramFiles(
             "shadow" to style.shadow,
             "size" to style.size.toDouble(),
         )
+        style.distance?.let { data["distance"] = it }
+        style.permission?.let { data["permission"] = it }
         if (pages.size == 1) data["lines"] = pages.all[0] else data["pages"] = pages.all
         if (pages.seconds > 0) data["turn"] = pages.seconds else if (pages.size > 1) data["turn"] = CLICK
         if (pages.clicks.isNotEmpty()) data["click"] = pages.clicks.map { mapOf(it.key to it.what) }
@@ -189,7 +191,11 @@ class HologramFiles(
         val shadow = optional(data, "shadow", false) { it as? Boolean } ?: error("shadow must be true or false")
         val size = optional(data, "size", 1f) { (it as? Number)?.toDouble()?.let(Style::size) }
             ?: error("size must be a number from ${Style.MIN_SIZE} to ${Style.MAX_SIZE.toInt()}")
-        return Style(facing, background, shadow, size)
+        val distance = optional(data, "distance", 0) { (it as? Int)?.takeIf { blocks -> blocks in Style.MIN_DISTANCE..Style.MAX_DISTANCE } }
+            ?: error("distance must be a number of blocks from ${Style.MIN_DISTANCE} to ${Style.MAX_DISTANCE}")
+        val permission = optional(data, "permission", "") { (it as? String)?.let(Style::permission) }
+            ?: error("permission must be a name like shop.vip")
+        return Style(facing, background, shadow, size, distance.takeIf { it > 0 }, permission.takeIf { it.isNotEmpty() })
     }
 
     private fun yaw(data: Map<String, Any?>): Float {

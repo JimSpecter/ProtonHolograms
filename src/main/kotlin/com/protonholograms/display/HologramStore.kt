@@ -231,6 +231,7 @@ class HologramStore(
                 }
             }
         }
+        grid.farthest = maxOf(grid.farthest, hologram.style.distance ?: 0)
         grid.change(hologram.world, added, left)
     }
 
