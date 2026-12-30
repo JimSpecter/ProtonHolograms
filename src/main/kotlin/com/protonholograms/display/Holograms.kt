@@ -167,7 +167,7 @@ class Holograms : Listener {
         if (all.isEmpty()) {
             viewer.turn(board, if (side == Action.Side.LEFT) -1 else 1)
         } else {
-            val actions = all.filter { it.fits(hit.target.page + 1, hit.line, side) }
+            val actions = all.filter { it.fits(hit.target.page + 1, hit.line, side) && it.needs.all(player::hasPermission) }
             if (actions.isEmpty()) return
             for (action in actions) {
                 when {

@@ -2,13 +2,13 @@ package com.protonholograms.display
 
 import net.kyori.adventure.text.minimessage.MiniMessage
 
-data class Action(val kind: Kind, val what: String, val page: Int? = null, val line: Int? = null, val side: Side? = null) {
+data class Action(val kind: Kind, val what: String, val page: Int? = null, val line: Int? = null, val side: Side? = null, val needs: List<String> = emptyList()) {
 
     enum class Kind { COMMAND, CONSOLE, MESSAGE, TELEPORT, SERVER, SOUND, PAGE }
 
     enum class Side { LEFT, RIGHT }
 
-    val key: String get() = listOfNotNull(page?.let { "page $it" }, line?.let { "line $it" }, side?.name, kind.name).joinToString(" ").lowercase()
+    val key: String get() = (listOfNotNull(page?.let { "page $it" }, line?.let { "line $it" }, side?.name) + needs.map { "permission $it" } + kind.name).joinToString(" ").lowercase()
 
     fun fits(page: Int, line: Int?, side: Side): Boolean =
         (this.page == null || this.page == page) && (this.line == null || this.line == line) && (this.side == null || this.side == side)
@@ -29,15 +29,17 @@ data class Action(val kind: Kind, val what: String, val page: Int? = null, val l
             var page: Int? = null
             var line: Int? = null
             var side: Side? = null
+            val needs = ArrayList<String>()
             while (rest.isNotEmpty()) {
                 when (val word = word()) {
                     "left" -> side = Side.LEFT
                     "right" -> side = Side.RIGHT
                     "line" -> line = number(word(), "line")
-                    "page" -> if (' ' in rest) page = number(word(), "page") else return checked(Action(Kind.PAGE, rest.lowercase(), page, line, side))
+                    "permission" -> needs += Style.permission(word()) ?: throw IllegalArgumentException("permission needs a name like shop.vip after it")
+                    "page" -> if (' ' in rest) page = number(word(), "page") else return checked(Action(Kind.PAGE, rest.lowercase(), page, line, side, needs))
                     else -> {
                         val kind = Kind.entries.firstOrNull { it.name.equals(word, ignoreCase = true) } ?: throw IllegalArgumentException("a click cannot do \"$word\"")
-                        return checked(Action(kind, rest, page, line, side))
+                        return checked(Action(kind, rest, page, line, side, needs))
                     }
                 }
             }
