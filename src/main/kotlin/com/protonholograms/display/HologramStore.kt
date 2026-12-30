@@ -248,8 +248,8 @@ class HologramStore(
         val added = ArrayList<Part>()
         val pages = hologram.pages
         hologram.board.turning = Board.Turning(pages.size, pages.seconds, pages.clicks)
-        hologram.parts = pages.all.indices.flatMap { page ->
-            layout.pieces(pages, page, hologram.style).map { piece ->
+        hologram.parts = layout.pieces(pages, hologram.style).flatMapIndexed { page, pieces ->
+            pieces.map { piece ->
                 val kept = left.firstOrNull { it.page == page && it.kind == piece.kind }
                 if (kept == null) {
                     Part(piece.kind, piece.look, hologram.place, board = hologram.board, page = page, spans = piece.spans).also(added::add)

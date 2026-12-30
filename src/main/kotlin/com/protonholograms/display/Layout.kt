@@ -10,6 +10,8 @@ class Layout(private val things: Things) {
 
     private class Rows(val thing: Written?, val first: Int, val lines: MutableList<String>)
 
+    private class Laid(val row: Rows, val content: Content)
+
     fun refused(pages: Pages): HologramText.Refused? {
         if (pages.size == 0) return HologramText.Refused(null, HologramText.Refusal.Blank)
         pages.all.forEachIndexed { at, lines ->
@@ -40,23 +42,34 @@ class Layout(private val things: Things) {
         return HologramText.Refused(refused.line?.let { texts[it - 1] + 1 }, refused.refusal)
     }
 
-    fun pieces(pages: Pages, page: Int, style: Style): List<Piece> =
-        pieces(pages.all[page].map { it.replace(PAGE, "${page + 1}").replace(PAGES, "${pages.size}") }, style)
+    fun pieces(pages: Pages, style: Style): List<List<Piece>> {
+        val all = pages.all.mapIndexed { at, lines -> laid(lines.map { it.replace(PAGE, "${at + 1}").replace(PAGES, "${pages.size}") }) }
+        val tallest = all.maxOf(::height)
+        return all.map { pieces(it, style, tallest - height(it)) }
+    }
 
-    fun pieces(lines: List<String>, style: Style): List<Piece> {
+    fun pieces(lines: List<String>, style: Style): List<Piece> = pieces(laid(lines), style, 0f)
+
+    private fun laid(lines: List<String>): List<Laid> {
         val rows = ArrayList<Rows>()
         lines.forEachIndexed { at, line ->
             val written = written(line)
             val last = rows.lastOrNull()
             if (written == null && last != null && last.thing == null) last.lines += line else rows += Rows(written, at + 1, mutableListOf(line))
         }
-        var base = 0f
-        return rows.asReversed().map { row ->
-            val content = content(row)
+        return rows.map { Laid(it, content(it)) }
+    }
+
+    private fun height(page: List<Laid>): Float = page.fold(0f) { height, laid -> height + laid.content.height }
+
+    private fun pieces(page: List<Laid>, style: Style, from: Float): List<Piece> {
+        var base = from
+        return page.asReversed().map { laid ->
+            val row = laid.row
             val template = row.lines.takeIf { row.thing?.thing == Thing.HEAD || PlaceholderText.names(it).isNotEmpty() }
-            val look = Part.Look(content, style, base, template)
-            val spans = spans(row, base, content.height)
-            base += content.height
+            val look = Part.Look(laid.content, style, base, template)
+            val spans = spans(row, base, laid.content.height)
+            base += laid.content.height
             Piece(row.thing?.thing?.kind ?: Part.Kind.TEXT, look, spans)
         }.asReversed()
     }
