@@ -116,12 +116,22 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
 
     @Command(value = ["turn"], permissionNode = "protonholograms.admin.edit")
     fun turn(context: BukkitCommandContext, @Arg("name") name: String, @Arg("turn") word: String) {
-        val seconds = if (word.equals("click", ignoreCase = true)) 0 else word.toIntOrNull()?.takeIf { it in 1..Pages.MOST_SECONDS }
+        val seconds = when (word.lowercase()) {
+            "click" -> 0
+            "none" -> Pages.NEVER
+            else -> word.toIntOrNull()?.takeIf { it in 1..Pages.MOST_SECONDS }
+        }
         if (seconds == null) {
-            context.sender.sendMessage("Pages turn with click, or by themselves after a number of seconds from 1 to ${Pages.MOST_SECONDS}.")
+            context.sender.sendMessage("Pages turn with click, not at all with none, or by themselves after a number of seconds from 1 to ${Pages.MOST_SECONDS}.")
             return
         }
-        repage(context, name, { it.copy(seconds = seconds) }, null) { if (seconds == 0) "Hologram $name now turns its pages when a player clicks it." else "Hologram $name now turns its pages every ${counted(seconds, "second")}." }
+        repage(context, name, { it.copy(seconds = seconds) }, null) {
+            when (seconds) {
+                0 -> "Hologram $name now turns its pages when a player clicks it."
+                Pages.NEVER -> "Hologram $name no longer turns its pages, so players see page 1."
+                else -> "Hologram $name now turns its pages every ${counted(seconds, "second")}."
+            }
+        }
     }
 
     @Command(value = ["addclick"], permissionNode = "protonholograms.admin.click")

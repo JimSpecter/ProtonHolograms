@@ -78,7 +78,11 @@ class HologramFiles(
         style.distance?.let { data["distance"] = it }
         style.permission?.let { data["permission"] = it }
         if (pages.size == 1) data["lines"] = pages.all[0] else data["pages"] = pages.all
-        if (pages.seconds > 0) data["turn"] = pages.seconds else if (pages.size > 1) data["turn"] = CLICK
+        when {
+            pages.seconds == Pages.NEVER -> data["turn"] = NONE
+            pages.seconds > 0 -> data["turn"] = pages.seconds
+            pages.size > 1 -> data["turn"] = CLICK
+        }
         if (pages.clicks.isNotEmpty()) data["click"] = pages.clicks.map { mapOf(it.key to it.what) }
         val temp = File(folder, "${hologram.name}.yml.tmp")
         temp.writeText(yaml().dump(data), Charsets.UTF_8)
@@ -130,8 +134,9 @@ class HologramFiles(
         val turn = data["turn"]
         val seconds = when {
             turn == null || turn == CLICK -> 0
+            turn == NONE -> Pages.NEVER
             turn is Int && turn in 1..Pages.MOST_SECONDS -> turn
-            else -> error("turn must be click or a number of seconds from 1 to ${Pages.MOST_SECONDS}")
+            else -> error("turn must be click, none or a number of seconds from 1 to ${Pages.MOST_SECONDS}")
         }
         val clicks = clicks(data["click"])
         if (kinds != listOf("pages")) return Pages(listOf(lines(data["lines"] ?: data["text"], "")), seconds, clicks)
@@ -218,6 +223,7 @@ class HologramFiles(
     private companion object {
         const val WORLD_EDGE = 30_000_000.0
         const val CLICK = "click"
+        const val NONE = "none"
         const val BACKGROUND = "background must be default, none, #RRGGBB or #AARRGGBB in quotes"
     }
 }

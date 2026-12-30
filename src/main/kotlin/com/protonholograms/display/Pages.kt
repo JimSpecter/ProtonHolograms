@@ -16,5 +16,6 @@ data class Pages(val all: List<List<String>>, val seconds: Int = 0, val clicks: 
 
     companion object {
         const val MOST_SECONDS = 86_400
+        const val NEVER = -1
     }
 }
