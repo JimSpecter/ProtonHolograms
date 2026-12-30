@@ -3,7 +3,6 @@ package com.protonholograms.imports
 import com.protonholograms.display.Action
 import com.protonholograms.display.Hologram
 import com.protonholograms.display.Pages
-import com.protonholograms.display.PlaceholderText
 import com.protonholograms.display.Style
 import java.io.File
 
@@ -26,6 +25,8 @@ class DecentHolograms(private val things: OldThings) : Source {
     }
 
     private inner class Reading(private val from: String, private val symbols: Map<String, String>, private val left: MutableSet<String>) {
+
+        private val items = OldItems(things, left)
 
         fun read(name: String, data: Map<String, Any?>): Hologram {
             if (data["enabled"] == false) error("it is switched off there")
@@ -111,24 +112,7 @@ class DecentHolograms(private val things: OldThings) : Source {
             val data = cut('{', '}')
             val glint = ENCHANTED in rest
             val word = rest.replace(ENCHANTED, "").trim().substringBefore(' ')
-            val type = word.substringBefore(':')
-            if (PlaceholderText.names(word).isNotEmpty()) {
-                left += "an item whose type comes from a placeholder needs a name like diamond_sword from it"
-                return "<item:$word>"
-            }
-            if (owner.isNotEmpty() && ("HEAD" in type.uppercase() || "SKULL" in type.uppercase())) {
-                if (headOwner.matches(owner)) return "<head:$owner>"
-                left += "the skin of a head was left out"
-                return "<item:player_head>"
-            }
-            val model = data?.let(modelData::find)?.groupValues?.get(1)?.toDoubleOrNull()?.toInt()
-            val item = things.item(type, word.substringAfter(':', "").toIntOrNull() ?: 0, glint, model)
-            if (item == null) {
-                left += "the item $type was left out, because this server does not know it"
-                return null
-            }
-            if (!item.whole || data != null && data.replace(modelData, "").any(Char::isLetterOrDigit)) left += "the extra data of its $type was left out"
-            return "<item:${item.written}>"
+            return items.line(word, glint, data, owner)
         }
 
         private fun clicksOf(page: Map<*, *>, number: Int, world: String): List<Action> {
@@ -198,8 +182,6 @@ class DecentHolograms(private val things: OldThings) : Source {
         const val PREFIX = "hologram_"
         const val BLANK = "Blank Line"
         const val ENCHANTED = "!ENCHANTED"
-        val modelData = Regex("\"?CustomModelData\"?\\s*:\\s*([0-9.]+)[a-zA-Z]?")
-        val headOwner = Regex("(?!HEADDATABASE_)[.A-Za-z0-9_]{1,17}|eyJ[A-Za-z0-9+/=]+|[^\\s()]*(%[^%\\s<>]+%|\\{player})[^\\s()]*")
         val usualSymbols = mapOf(
             "[x]" to "\u2588",
             "[X]" to "\u2588",
