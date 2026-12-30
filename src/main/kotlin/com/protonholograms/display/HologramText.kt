@@ -91,6 +91,20 @@ object HologramText {
         return order.filter { it in found }
     }
 
+    fun explain(refused: Refused, pages: Pages): String {
+        val line = if (refused.line == null || pages.all[refused.page - 1].size == 1) "text" else "line ${refused.line}"
+        val part = if (pages.size == 1) "its $line" else "the $line of its page ${refused.page}"
+        return when (val refusal = refused.refusal) {
+            is Refusal.Unsupported -> "$part uses ${describe(refusal.tags)}, which holograms cannot use"
+            is Refusal.TooLong -> "one part of $part is ${refusal.bytes} bytes and the game allows $MAX_PART_BYTES"
+            is Refusal.Unreadable -> "$part cannot be read, ${refusal.reason}"
+            is Refusal.Unusable -> "$part cannot be used, ${refusal.reason}"
+            Refusal.TooDeep -> "$part has more than $MAX_DEPTH tags inside each other, which can disconnect players"
+            Refusal.TooBig -> "$part is more than the game can receive at once"
+            Refusal.Blank -> "$part is empty"
+        }
+    }
+
     fun describe(tags: List<String>): String = when (tags.size) {
         1 -> "the ${tags[0]} tag"
         else -> "the ${tags.dropLast(1).joinToString(", ")} and ${tags.last()} tags"

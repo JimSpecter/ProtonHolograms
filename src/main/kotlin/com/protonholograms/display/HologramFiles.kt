@@ -103,19 +103,7 @@ class HologramFiles(
         val data = file.reader(Charsets.UTF_8).use { yaml().load<Map<String, Any?>>(it) } ?: error("the file is empty")
         val pages = pages(data)
         val refused = layout.refused(pages)
-        if (refused != null) {
-            val line = if (refused.line == null || pages.all[refused.page - 1].size == 1) "text" else "line ${refused.line}"
-            val part = if (pages.size == 1) "its $line" else "the $line of its page ${refused.page}"
-            when (val refusal = refused.refusal) {
-                is HologramText.Refusal.Unsupported -> error("$part uses ${HologramText.describe(refusal.tags)}, which holograms cannot use")
-                is HologramText.Refusal.TooLong -> error("one part of $part is ${refusal.bytes} bytes and the game allows ${HologramText.MAX_PART_BYTES}")
-                is HologramText.Refusal.Unreadable -> error("$part cannot be read, ${refusal.reason}")
-                is HologramText.Refusal.Unusable -> error("$part cannot be used, ${refusal.reason}")
-                HologramText.Refusal.TooDeep -> error("$part has more than ${HologramText.MAX_DEPTH} tags inside each other, which can disconnect players")
-                HologramText.Refusal.TooBig -> error("$part is more than the game can receive at once")
-                HologramText.Refusal.Blank -> error("$part is empty")
-            }
-        }
+        if (refused != null) error(HologramText.explain(refused, pages))
         return Hologram(
             file.name.removeSuffix(".yml"),
             data["world"] as? String ?: error("world is missing"),
