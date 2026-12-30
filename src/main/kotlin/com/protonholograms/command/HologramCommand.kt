@@ -7,7 +7,6 @@ import com.protonholograms.display.HologramText
 import com.protonholograms.display.Holograms
 import com.protonholograms.display.Pages
 import com.protonholograms.display.Style
-import com.protonholograms.imports.Imports
 import io.fairyproject.bukkit.command.event.BukkitCommandContext
 import io.fairyproject.command.BaseCommand
 import io.fairyproject.command.CommandContext
@@ -16,6 +15,7 @@ import io.fairyproject.command.annotation.Command
 import io.fairyproject.command.annotation.Wildcard
 import io.fairyproject.container.InjectableComponent
 import org.bukkit.Location
+import org.bukkit.command.CommandSender
 
 @InjectableComponent
 @Command(value = ["ph", "protonholograms", "holo", "hologram"], permissionNode = "protonholograms.use")
@@ -351,22 +351,23 @@ class HologramCommand(private val holograms: Holograms) : BaseCommand() {
 
     @Command(value = ["import"], permissionNode = "protonholograms.admin.import")
     fun bring(context: BukkitCommandContext, @Arg(value = "plugin", defaultValue = "?") plugin: String) {
-        val sender = context.sender
-        val found = holograms.imports()
-        val source = found.keys.firstOrNull { it.equals(plugin, ignoreCase = true) }
-        if (source == null) {
-            sender.sendMessage(
-                if (found.isEmpty()) "There is nothing to bring over. Holograms can come from ${Imports.SOURCES.joinToString(", ")}."
-                else "Holograms found from ${found.entries.joinToString(", ") { "${it.key} (${it.value})" }}. Bring them over with /ph import ${found.keys.first()}."
-            )
-            return
-        }
         if (!supported(context)) return
-        holograms.bring(source) { added, notes ->
-            notes.take(PAGE).forEach(sender::sendMessage)
-            if (notes.size > PAGE) sender.sendMessage("The console has the other ${counted(notes.size - PAGE, "note")}.")
-            sender.sendMessage("Brought over ${counted(added, "hologram")} from $source. Its files were not changed, so take $source out when you are happy, or both show.")
+        val sender = context.sender
+        holograms.imports { found ->
+            val source = found.counts.keys.firstOrNull { it.equals(plugin, ignoreCase = true) }
+            if (source != null) return@imports bring(sender, source)
+            found.notes.forEach(sender::sendMessage)
+            sender.sendMessage(
+                if (found.counts.isEmpty()) "There is nothing to bring over. Holograms can come from ${holograms.importable.joinToString(", ")}."
+                else "Holograms found from ${found.counts.entries.joinToString(", ") { "${it.key} (${it.value})" }}. Bring them over with /ph import ${found.counts.keys.first()}."
+            )
         }
+    }
+
+    private fun bring(sender: CommandSender, source: String) = holograms.bring(source) { added, notes ->
+        notes.take(PAGE).forEach(sender::sendMessage)
+        if (notes.size > PAGE) sender.sendMessage("The console has the other ${counted(notes.size - PAGE, "note")}.")
+        sender.sendMessage("Brought over ${counted(added, "hologram")} from $source. Its files were not changed, so take $source out when you are happy, or both show.")
     }
 
     @Command(value = ["hide"], permissionNode = "protonholograms.hide")

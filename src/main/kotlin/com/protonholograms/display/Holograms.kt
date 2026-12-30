@@ -2,6 +2,7 @@ package com.protonholograms.display
 
 import com.github.retrooper.packetevents.PacketEvents
 import com.protonholograms.Console
+import com.protonholograms.imports.GameOldThings
 import com.protonholograms.imports.Imports
 import io.fairyproject.bukkit.listener.RegisterAsListener
 import io.fairyproject.container.InjectableComponent
@@ -10,10 +11,8 @@ import io.fairyproject.container.PreDestroy
 import io.fairyproject.mc.scheduler.MCSchedulers
 import io.fairyproject.scheduler.response.TaskResponse
 import org.bukkit.Bukkit
-import org.bukkit.Keyed
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -37,13 +36,7 @@ class Holograms : Listener {
     private val resets = Resets(viewers)
     private val clicks = Clicks()
     private val imports by lazy {
-        Imports(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!.dataFolder.absoluteFile.parentFile) { name ->
-            try {
-                Sound::class.java.getField(name.uppercase()).get(null).let { it as Keyed }.key.key
-            } catch (e: ReflectiveOperationException) {
-                null
-            }
-        }
+        Imports(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!.dataFolder.absoluteFile.parentFile, GameOldThings())
     }
     private val performer by lazy { Performer(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!, ::valueOf) }
     private val placeholders by lazy { Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI") }
@@ -89,11 +82,13 @@ class Holograms : Listener {
 
     fun names(): List<String> = store.names()
 
-    fun imports(): Map<String, Int> = imports.found()
+    val importable: List<String> get() = imports.names
+
+    fun imports(done: (Imports.Found) -> Unit) = store.job { done(imports.found()) }
 
     fun bring(source: String, done: (Int, List<String>) -> Unit) {
         var notes = emptyList<String>()
-        store.bring({ imports.read(source)?.also { notes = it.notes }?.holograms.orEmpty() }) { added, more ->
+        store.bring({ imports.read(source).also { notes = it.notes }.holograms }) { added, more ->
             (notes + more).forEach { Console.error("ProtonHolograms import from $source. $it") }
             done(added, notes + more)
         }

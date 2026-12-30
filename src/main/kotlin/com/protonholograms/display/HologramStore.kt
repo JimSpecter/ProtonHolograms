@@ -220,7 +220,7 @@ class HologramStore(
                 val refused = layout.refused(hologram.pages)
                 val problem = when {
                     holograms.containsKey(name.lowercase()) || files.existing(name) != null -> "there already is one with that name"
-                    refused != null -> "its text cannot be used here, on line ${refused.line ?: 1} of page ${refused.page}"
+                    refused != null -> HologramText.explain(refused, hologram.pages)
                     else -> null
                 }
                 if (problem != null) {
@@ -265,7 +265,7 @@ class HologramStore(
         grid.change(hologram.world, added, left)
     }
 
-    private fun job(work: () -> Unit) = lane.execute {
+    fun job(work: () -> Unit) = lane.execute {
         try {
             work()
         } catch (e: Exception) {
