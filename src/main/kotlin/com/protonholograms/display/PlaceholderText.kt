@@ -12,12 +12,13 @@ import java.util.function.Supplier
 
 object PlaceholderText {
 
+    const val PLAYER = "{player}"
     private const val MAX_VALUE = 2048
     private const val VALUE = "ph"
     private const val START = '\uFDD0'
     private const val END = '\uFDD1'
 
-    private val placeholder = Regex("%[^%\\s<>]+%")
+    private val placeholder = Regex("%[^%\\s<>]+%|\\{player}")
     private val legacy = LegacyComponentSerializer.builder().character('§').hexColors().useUnusualXRepeatedCharacterHexFormat().build()
     private val miniMessage = MiniMessage.builder().tags(TagResolver.empty()).build()
     private val translations = setOf("lang", "translate", "tr")

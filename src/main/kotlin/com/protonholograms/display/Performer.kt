@@ -39,7 +39,7 @@ class Performer(private val plugin: Plugin, private val value: (Player, String) 
     }
 
     private fun filled(player: Player, written: String, safe: (String) -> String): String =
-        PlaceholderText.each(written) { safe(value(player, it)) }.replace(PLAYER, safe(player.name))
+        PlaceholderText.each(written) { safe(value(player, it)) }
 
     private fun word(value: String): String = value.replace(colour, "").filter { it.isLetterOrDigit() || it in "_-." }
 
@@ -70,7 +70,6 @@ class Performer(private val plugin: Plugin, private val value: (Player, String) 
     }
 
     private companion object {
-        const val PLAYER = "{player}"
         const val PROXY = "BungeeCord"
         val colour = Regex("§.")
         val miniMessage = MiniMessage.miniMessage()

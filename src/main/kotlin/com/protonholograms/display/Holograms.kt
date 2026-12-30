@@ -190,7 +190,11 @@ class Holograms : Listener {
     }
 
     private fun valueOf(player: Player, placeholder: String): String =
-        if (placeholders) PlaceholderBridge.value(player, placeholder) else placeholder
+        when {
+            placeholder == PlaceholderText.PLAYER -> player.name
+            placeholders -> PlaceholderBridge.value(player, placeholder)
+            else -> placeholder
+        }
 
     private fun personalize(player: Player, viewer: Viewer, all: Boolean) {
         val parts = ArrayList<Part>()
