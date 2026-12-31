@@ -89,7 +89,7 @@ class Holograms : Listener {
     fun bring(source: String, done: (Int, List<String>) -> Unit) {
         var notes = emptyList<String>()
         store.bring({ imports.read(source).also { notes = it.notes }.holograms }) { added, more ->
-            (notes + more).forEach { Console.error("ProtonHolograms import from $source. $it") }
+            (notes + more).forEach { Console.info("ProtonHolograms import from $source. $it") }
             done(added, notes + more)
         }
     }
