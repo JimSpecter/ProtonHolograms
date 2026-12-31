@@ -12,13 +12,11 @@ import io.fairyproject.mc.scheduler.MCSchedulers
 import io.fairyproject.scheduler.response.TaskResponse
 import org.bukkit.Bukkit
 import org.bukkit.Location
-import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
-import org.bukkit.persistence.PersistentDataType
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -40,7 +38,7 @@ class Holograms : Listener {
     }
     private val performer by lazy { Performer(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!, ::valueOf) }
     private val placeholders by lazy { Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI") }
-    private val hiding by lazy { NamespacedKey("protonholograms", "hidden") }
+    private val hiding by lazy { Hiding.of(File(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!.dataFolder, "hiding.txt"), lane) }
     private val lane = Executors.newSingleThreadExecutor { Thread(it, "ProtonHolograms files").apply { isDaemon = true } }
     private val store by lazy {
         val folder = File(Bukkit.getPluginManager().getPlugin("ProtonHolograms")!!.dataFolder, "holograms")
@@ -95,7 +93,7 @@ class Holograms : Listener {
     }
 
     fun hide(player: Player, off: Boolean) {
-        if (off) player.persistentDataContainer.set(hiding, PersistentDataType.BYTE, 1) else player.persistentDataContainer.remove(hiding)
+        hiding.set(player, off)
         viewers[player.uniqueId]?.off = off
     }
 
@@ -128,7 +126,7 @@ class Holograms : Listener {
         val viewer = Viewer(grid, sender, RANGE, BUDGET)
         viewers.put(player.uniqueId, viewer)?.close(false)
         clicks.watch(player.uniqueId, sender.pointer)
-        viewer.off = player.persistentDataContainer.has(hiding, PersistentDataType.BYTE)
+        viewer.off = hiding.hides(player)
         var ticks = 0
         var clicked = -CLICK_PAUSE
         var aimed: Aim.Hit? = null
