@@ -1,5 +1,7 @@
 package com.protonholograms.display
 
+import com.github.retrooper.packetevents.PacketEvents
+import com.github.retrooper.packetevents.manager.server.ServerVersion
 import com.github.retrooper.packetevents.protocol.item.ItemStack
 import io.github.retrooper.packetevents.util.SpigotConversionUtil
 import org.bukkit.Bukkit
@@ -20,6 +22,7 @@ class GameThings : Things {
     override val noBlock: Content = Content.Block(0)
 
     override fun item(written: String): Content = try {
+        if (!components && written.substringBefore('{').contains('[')) throw IllegalArgumentException(OLD_DATA)
         Content.Item(SpigotConversionUtil.fromBukkitItemStack(Bukkit.getItemFactory().createItemStack(written)))
     } catch (e: IllegalArgumentException) {
         throw IllegalArgumentException(reason(e), e)
@@ -65,6 +68,8 @@ class GameThings : Things {
     }
 
     companion object {
+        const val OLD_DATA = "this server takes the data of an item in { } after its name"
+        private val components by lazy { PacketEvents.getAPI().serverManager.version.isNewerThanOrEquals(ServerVersion.V_1_20_5) }
         private val position = Regex(" at position \\d+: .*$")
 
         fun reason(e: IllegalArgumentException): String =
