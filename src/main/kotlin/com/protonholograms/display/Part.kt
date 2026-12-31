@@ -90,7 +90,7 @@ class Part(val kind: Kind, look: Look, place: Place, entityId: Int? = null, val 
                 data += EntityData(indices.flags, EntityDataTypes.BYTE, style.flags)
             }
             is Content.Item -> {
-                val scale = Content.THING * size
+                val scale = (if (content.skull) 1f else Content.THING) * size
                 data += EntityData(indices.content, EntityDataTypes.ITEMSTACK, content.item)
                 data += EntityData(indices.itemContext, EntityDataTypes.BYTE, FIXED)
                 data += EntityData(indices.translation, EntityDataTypes.VECTOR3F, Vector3f(0f, up + (Content.GAP + Content.THING / 2) * size, 0f))

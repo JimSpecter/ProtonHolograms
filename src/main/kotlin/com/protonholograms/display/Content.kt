@@ -15,7 +15,9 @@ interface Content {
             ((component as? TextComponent)?.content()?.count { it == '\n' } ?: 0) + component.children().sumOf(::rows)
     }
 
-    data class Item(val item: ItemStack) : Content
+    data class Item(val item: ItemStack) : Content {
+        val skull = item.type.name.key.let { it.endsWith("_head") || it.endsWith("_skull") }
+    }
 
     data class Block(val state: Int, val item: ItemStack? = null) : Content
 
