@@ -10,7 +10,7 @@ class Imports(private val plugins: File, things: OldThings) {
 
     class Result(val holograms: List<Hologram>, val notes: List<String>)
 
-    private val sources = listOf(DecentHolograms(things), HolographicDisplays(things))
+    private val sources = listOf(DecentHolograms(things), FancyHolograms(things), HolographicDisplays(things))
 
     val names: List<String> = sources.map { it.name }
 
