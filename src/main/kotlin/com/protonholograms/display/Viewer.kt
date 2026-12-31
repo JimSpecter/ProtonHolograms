@@ -20,7 +20,7 @@ class Viewer(
         fun spawn(part: Part, look: Part.Look, place: Part.Place)
         fun update(part: Part, look: Part.Look)
         fun teleport(part: Part, place: Part.Place)
-        fun destroy(ids: IntArray)
+        fun destroy(parts: List<Part>)
         fun point(x: Double, y: Double, z: Double, first: Boolean)
         fun unpoint()
         fun flush()
@@ -143,7 +143,7 @@ class Viewer(
         }
         val destroyed = leaving.isNotEmpty()
         if (destroyed) {
-            sender.destroy(IntArray(leaving.size) { leaving[it].entityId })
+            sender.destroy(leaving)
             leaving.clear()
         }
         stale.sortBy { it.distanceSquared(x, y, z) }
@@ -317,7 +317,7 @@ class Viewer(
         if (clear && !configuring && sender.ready()) {
             leaving.addAll(shown.keys)
             if (leaving.isNotEmpty()) {
-                sender.destroy(IntArray(leaving.size) { leaving[it].entityId })
+                sender.destroy(leaving)
             }
             if (pointing) sender.unpoint()
             sender.flush()
