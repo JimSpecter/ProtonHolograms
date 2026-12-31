@@ -31,7 +31,9 @@ class GameThings : Things {
     }
 
     override fun block(written: String): Content = try {
-        Content.Block(SpigotConversionUtil.fromBukkitBlockData(Bukkit.createBlockData(written)).globalId)
+        val data = Bukkit.createBlockData(written)
+        val item = data.material.takeIf { it.isItem }?.let { SpigotConversionUtil.fromBukkitItemStack(org.bukkit.inventory.ItemStack(it)) }
+        Content.Block(SpigotConversionUtil.fromBukkitBlockData(data).globalId, item)
     } catch (e: IllegalArgumentException) {
         throw IllegalArgumentException(reason(e), e)
     }

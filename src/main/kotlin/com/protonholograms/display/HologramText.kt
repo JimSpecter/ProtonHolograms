@@ -8,6 +8,7 @@ import net.kyori.adventure.text.ScoreComponent
 import net.kyori.adventure.text.SelectorComponent
 import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.TranslatableComponent
+import net.kyori.adventure.text.format.Style as TextStyle
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.`object`.PlayerHeadObjectContents
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
@@ -90,6 +91,26 @@ object HologramText {
         collect(component, found)
         return order.filter { it in found }
     }
+
+    fun rows(text: Component): List<Component> {
+        val rows = arrayListOf(Component.text())
+        fun add(part: Component, around: TextStyle) {
+            val style = part.style().merge(around, TextStyle.Merge.Strategy.IF_ABSENT_ON_TARGET)
+            if (part is TextComponent) {
+                part.content().split('\n').forEachIndexed { at, piece ->
+                    if (at > 0) rows += Component.text()
+                    if (piece.isNotEmpty()) rows.last().append(Component.text(piece, style))
+                }
+            } else {
+                rows.last().append(part.children(emptyList()).style(style))
+            }
+            part.children().forEach { add(it, style) }
+        }
+        add(text, TextStyle.empty())
+        return rows.map { it.build().compact() }
+    }
+
+    fun blank(row: Component): Boolean = row.children().isEmpty() && row is TextComponent && row.content().isBlank()
 
     fun explain(refused: Refused, pages: Pages): String {
         val line = if (refused.line == null || pages.all[refused.page - 1].size == 1) "text" else "line ${refused.line}"

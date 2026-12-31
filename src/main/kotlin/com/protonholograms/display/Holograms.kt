@@ -124,7 +124,7 @@ class Holograms : Listener {
     private fun watch(player: Player) {
         if (!supported()) return
         val user = PacketEvents.getAPI().playerManager.getUser(player) ?: return
-        val sender = DisplaySender(user)
+        val sender = if (StandSender.needed(PacketEvents.getAPI().serverManager.version, user.clientVersion)) StandSender(user) else DisplaySender(user)
         val viewer = Viewer(grid, sender, RANGE, BUDGET)
         viewers.put(player.uniqueId, viewer)?.close(false)
         clicks.watch(player.uniqueId, sender.pointer)

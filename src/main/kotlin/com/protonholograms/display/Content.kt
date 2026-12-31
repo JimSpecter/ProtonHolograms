@@ -17,7 +17,7 @@ interface Content {
 
     data class Item(val item: ItemStack) : Content
 
-    data class Block(val state: Int) : Content
+    data class Block(val state: Int, val item: ItemStack? = null) : Content
 
     companion object {
         const val ROW = 0.25f
